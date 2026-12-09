@@ -30,6 +30,32 @@ public class HiderRole : CrewmateRole, ICustomRole
         [
             "blockrock",
             "Outside/RocksNBoxes/rockblock1"
+        ],
+        [typeof(AirshipStatus)] =
+        [
+            "Outside",
+            "Walls",
+            "GapRoom/Walls",
+            "GapRoom/GapWall",
+            "ViewingDeck/Walls",
+            "ViewingDeck/Railing",
+            "ViewingDeck/Railings",
+            "Cockpit/Walls",
+            "Engine/Walls",
+            "CargoBay/Walls",
+            "MeetingRoom/Walls",
+            "Records/Walls",
+            "Brig/Walls",
+            "Kitchen/Walls",
+            "MainHall/Walls",
+            "Vault/Walls",
+            "Security/Walls",
+            "Comms/Walls",
+            "Medical/Walls",
+            "Showers/Walls",
+            "Lounge/Walls",
+            "Armory/Walls",
+            "Electrical/Walls"
         ]
     };
 
@@ -45,7 +71,7 @@ public class HiderRole : CrewmateRole, ICustomRole
             playerCanvas = canvas;
         }
 
-        if (!ChameleonOptions.Gameplay.HideOnObjects.Value)
+        if (!ChameleonOptions.Gameplay.HideOnObjects.Value || ShipStatus.Instance == null)
             return;
         
         var shipLayer = LayerMask.NameToLayer("Ship");
@@ -56,7 +82,24 @@ public class HiderRole : CrewmateRole, ICustomRole
             foreach (var path in colliderWhitelist)
             {
                 var whitelistedObject = ShipStatus.Instance.transform.Find(path);
-                if (whitelistedObject) whitelistedObject.gameObject.layer = shipLayer;
+                if (!whitelistedObject) continue;
+
+                whitelistedObject.gameObject.layer = shipLayer;
+                foreach (var col in whitelistedObject.GetComponentsInChildren<Collider2D>(true))
+                {
+                    if (!col || col.isTrigger) continue;
+                    col.gameObject.layer = shipLayer;
+                }
+            }
+
+            if (mapType == typeof(AirshipStatus))
+            {
+                foreach (var edge in ShipStatus.Instance.GetComponentsInChildren<EdgeCollider2D>(true))
+                {
+                    if (!edge || edge.isTrigger || (1 << edge.gameObject.layer & ChameleonLayers.HideableMask) == 0) continue;
+                    if (edge.GetComponentInParent<MovingPlatformBehaviour>() != null || edge.GetComponentInParent<Ladder>() != null) continue;
+                    edge.gameObject.layer = shipLayer;
+                }
             }
 
             break;
@@ -72,6 +115,7 @@ public class HiderRole : CrewmateRole, ICustomRole
         if(playerCanvas is not null && playerCanvas)
             playerCanvas.Disable();
 
-        Player.Collider.excludeLayers = 0;
+        if (targetPlayer && targetPlayer.Collider)
+            targetPlayer.Collider.excludeLayers = 0;
     }
 }

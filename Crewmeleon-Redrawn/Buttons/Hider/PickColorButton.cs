@@ -16,11 +16,17 @@ public class PickColorButton : CustomActionButton
 {
     public const KeyCode PickKey = KeyCode.Space;
 
+    private const float PreviewSampleInterval = 0.05f;
+    private const float PreviewMinMovePixels = 2f;
+
     private static Texture2D? Sampler;
 
     private readonly ColorPickPreview preview = new();
 
     private bool shadowWasEnabled;
+    private bool tintWasActive;
+    private bool jungleShadowWasActive;
+    private bool fungleShadowsModified;
     private bool startedWithKey;
 
     public override string Name => "Pick";
@@ -81,6 +87,10 @@ public class PickColorButton : CustomActionButton
 
     private IEnumerator CoPreview()
     {
+        var lastSampleAt = -1f;
+        var hasLastPointer = false;
+        var lastPointer = Vector2.zero;
+
         while (IsPicking)
         {
             yield return new WaitForEndOfFrame();
@@ -95,10 +105,23 @@ public class PickColorButton : CustomActionButton
                 break;
             }
 
-            if (Pointer.TryGetPosition(out var pointer))
-                preview.Show(pointer, ReadScreenPixel(pointer));
-            else
+            if (!Pointer.TryGetPosition(out var pointer))
+            {
                 preview.Hide();
+                hasLastPointer = false;
+                continue;
+            }
+
+            var now = Time.realtimeSinceStartup;
+            if (!hasLastPointer
+                || now - lastSampleAt >= PreviewSampleInterval
+                || Vector2.Distance(pointer, lastPointer) >= PreviewMinMovePixels)
+            {
+                lastSampleAt = now;
+                lastPointer = pointer;
+                hasLastPointer = true;
+                preview.Show(pointer, ReadScreenPixel(pointer));
+            }
         }
 
         preview.Hide();
@@ -122,7 +145,6 @@ public class PickColorButton : CustomActionButton
         }
 
         Sampler.ReadPixels(new Rect(x, y, 1, 1), 0, 0, false);
-        Sampler.Apply();
 
         return Sampler.GetPixel(0, 0);
     }
@@ -144,12 +166,26 @@ public class PickColorButton : CustomActionButton
             shadow.enabled = false;
         }
 
-        if (ShipStatus.Instance.Type == ShipStatus.MapType.Fungle)
+        fungleShadowsModified = false;
+        var ship = ShipStatus.Instance;
+        if (ship != null && ship.Type == ShipStatus.MapType.Fungle)
         {
-            var tint = ShipStatus.Instance.transform.Find("Backgrounds/Base/OverlayTint");
-            var jungleShadow = ShipStatus.Instance.transform.Find("FungleJungleShadow");
-            jungleShadow.gameObject.SetActive(false);
-            tint.gameObject.SetActive(false);
+            var tint = ship.transform.Find("Backgrounds/Base/OverlayTint");
+            var jungleShadow = ship.transform.Find("FungleJungleShadow");
+
+            if (jungleShadow != null)
+            {
+                jungleShadowWasActive = jungleShadow.gameObject.activeSelf;
+                jungleShadow.gameObject.SetActive(false);
+                fungleShadowsModified = true;
+            }
+
+            if (tint != null)
+            {
+                tintWasActive = tint.gameObject.activeSelf;
+                tint.gameObject.SetActive(false);
+                fungleShadowsModified = true;
+            }
         }
 
         Coroutines.Start(CoPreview());
@@ -158,13 +194,38 @@ public class PickColorButton : CustomActionButton
     private void RestoreShadow()
     {
         var shadow = HudManager.Instance?.ShadowQuad;
-        if (shadow) shadow!.enabled = shadowWasEnabled;
+        if (shadow && (PlayerControl.LocalPlayer == null || PlayerControl.LocalPlayer.Data == null || !PlayerControl.LocalPlayer.Data.IsDead))
+            shadow!.enabled = shadowWasEnabled;
 
-        if (ShipStatus.Instance.Type != ShipStatus.MapType.Fungle) return;
+        if (!fungleShadowsModified) return;
+        fungleShadowsModified = false;
 
-        var tint = ShipStatus.Instance.transform.Find("Backgrounds/Base/OverlayTint");
-        var jungleShadow = ShipStatus.Instance.transform.Find("FungleJungleShadow");
-        jungleShadow.gameObject.SetActive(true);
-        tint.gameObject.SetActive(true);
+        var ship = ShipStatus.Instance;
+        if (ship == null || ship.Type != ShipStatus.MapType.Fungle) return;
+
+        var tint = ship.transform.Find("Backgrounds/Base/OverlayTint");
+        var jungleShadow = ship.transform.Find("FungleJungleShadow");
+        if (jungleShadow != null) jungleShadow.gameObject.SetActive(jungleShadowWasActive);
+        if (tint != null) tint.gameObject.SetActive(tintWasActive);
+    }
+
+    public static void CleanupOnSceneChange()
+    {
+        if (Sampler)
+        {
+            UnityEngine.Object.Destroy(Sampler);
+            Sampler = null;
+        }
+
+        var instance = CustomButtonSingleton<PickColorButton>.Instance;
+        if (instance == null) return;
+
+        if (instance.IsPicking)
+        {
+            instance.StopPicking();
+            instance.RestoreShadow();
+        }
+
+        instance.preview.Destroy();
     }
 }

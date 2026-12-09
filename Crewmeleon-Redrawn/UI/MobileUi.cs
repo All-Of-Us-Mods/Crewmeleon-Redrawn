@@ -1,4 +1,3 @@
-using MiraAPI;
 using UnityEngine;
 
 namespace CrewmeleonRedrawn.UI;
@@ -10,12 +9,12 @@ public static class MobileUi
 
     private static bool forced;
 
-    public static bool Active => MiraApiPlugin.IsMobile || forced;
+    public static bool Active => CrewmeleonRedrawnPlugin.IsMobile || forced;
 
     /// <summary>true on the frame the toggle flips, so callers can rebuild what depends on it</summary>
     public static bool PollToggle()
     {
-        if (MiraApiPlugin.IsMobile || !Input.GetKeyDown(ToggleKey)) return false;
+        if (CrewmeleonRedrawnPlugin.IsMobile || !Input.GetKeyDown(ToggleKey)) return false;
 
         forced = !forced;
         return true;

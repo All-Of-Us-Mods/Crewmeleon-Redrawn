@@ -63,6 +63,7 @@ public class BrushSettings
     public void SetFromColor(Color color)
     {
         Color.RGBToHSV(color, out hue, out saturation, out value);
+        Version++;
     }
 
     /// <summary>flat Opacity inside the hard core then fades to nothing at the rim</summary>

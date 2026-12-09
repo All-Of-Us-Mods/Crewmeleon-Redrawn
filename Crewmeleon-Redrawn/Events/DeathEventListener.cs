@@ -8,6 +8,7 @@ namespace CrewmeleonRedrawn.Events;
 /**
  * this shouldn't be needed anymore, keeping it as a load bearing coconut 
  */
+[RegisterEventContainer]
 public static class DeathEventListener
 {
     [RegisterEvent]

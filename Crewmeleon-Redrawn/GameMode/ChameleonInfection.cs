@@ -2,11 +2,15 @@ using System.Collections;
 using AmongUs.GameOptions;
 using BepInEx.Unity.IL2CPP.Utils;
 using BepInEx.Unity.IL2CPP.Utils.Collections;
+using CrewmeleonRedrawn.Buttons.Hider;
 using CrewmeleonRedrawn.GameMode;
 using CrewmeleonRedrawn.Modifiers;
+using CrewmeleonRedrawn.Networking;
 using CrewmeleonRedrawn.Roles;
 using CrewmeleonRedrawn.States;
+using CrewmeleonRedrawn.Utilities;
 using HarmonyLib;
+using MiraAPI.Hud;
 using MiraAPI.Modifiers;
 using MiraAPI.Roles;
 using Reactor.Networking.Attributes;
@@ -27,6 +31,8 @@ public static class ChameleonInfection
         ChameleonGameModeManager.Instance!.NotifyOfDeath(target, infected: true);
         if (target.AmOwner)
         {
+            CustomButtonSingleton<LockMovementButton>.Instance?.ForceUnlock();
+            CustomButtonUtilities.RefreshVisibilityDeferred();
             Coroutines.Start(HudManager.Instance.PlayerCam.CoShakeScreen(0.5f, 1).WrapToManaged());
         }
     }
@@ -81,7 +87,38 @@ public static class ChameleonInfection
     private static IEnumerator PlaySeekerAnimation(PlayerControl player)
     {
         using var movementBlock = player.BlockMovement("seeker spawn animation");
-        yield return player.MyPhysics.CoAnimateCustom(HudManager.Instance.IntroPrefab.HnSSeekerSpawnAnim);
-        player.moveable = true;
+        var introPrefab = HudManager.Instance?.IntroPrefab;
+        if (introPrefab != null && player && player.MyPhysics != null)
+            yield return player.MyPhysics.CoAnimateCustom(introPrefab.HnSSeekerSpawnAnim);
+
+        if (player)
+            player.moveable = true;
+    }
+
+    public static void WakeUpSeeker(PlayerControl seeker)
+    {
+        if (!seeker) return;
+
+        seeker.cosmetics?.SetBodyCosmeticsVisible(true);
+
+        if (seeker.MyPhysics != null)
+        {
+            seeker.MyPhysics.SetBodyType(seeker.BodyType);
+
+            var anim = seeker.MyPhysics.Animations?.Animator;
+            if (anim != null && anim.Paused)
+                anim.Resume();
+
+            seeker.MyPhysics.ResetMoveState(false);
+            seeker.MyPhysics.ResetAnimState();
+            seeker.MyPhysics.Animations?.PlayIdleAnimation();
+        }
+
+        if (seeker.AmOwner)
+        {
+            AirshipSpawnUtility.EnsureValidLocalSpawn();
+            seeker.moveable = true;
+            seeker.RpcResyncTransform(seeker.cosmetics != null && seeker.cosmetics.FlipX);
+        }
     }
 }

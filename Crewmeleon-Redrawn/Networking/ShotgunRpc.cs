@@ -12,6 +12,33 @@ namespace CrewmeleonRedrawn.Networking;
 
 public static class ShotgunRpc
 {
+    private static readonly Dictionary<byte, float> LastShootVisualTimes = new();
+    private static readonly Dictionary<byte, float> LastSplatKillTimes = new();
+
+    public static void ResetShotCooldowns()
+    {
+        LastShootVisualTimes.Clear();
+        LastSplatKillTimes.Clear();
+    }
+
+    private static bool IsValidShooter(PlayerControl? shooter)
+    {
+        if (!shooter || !shooter.Data) return false;
+        if (CustomButtonUtilities.IsInPractice()) return !shooter.Data.IsDead;
+        return !shooter.Data.IsDead && shooter.Data.Role is SeekerRole;
+    }
+
+    private static bool CheckAndRecordRateLimit(Dictionary<byte, float> tracker, byte shooterId)
+    {
+        var minInterval = Mathf.Max(0f, ChameleonOptions.Gameplay.ShotgunCooldown.Value * 0.7f);
+        var now = Time.realtimeSinceStartup;
+        if (tracker.TryGetValue(shooterId, out var lastAt) && now - lastAt < minInterval)
+            return false;
+
+        tracker[shooterId] = now;
+        return true;
+    }
+
     [MethodRpc((uint)CrewmeleonRpc.SyncShotgun)]
     public static void RpcSyncShotgun(this PlayerControl shooter, int zRot)
     {
@@ -30,7 +57,11 @@ public static class ShotgunRpc
         if ((ChameleonGameModeManager.Instance == null 
             || ChameleonGameModeManager.Instance.Timer.CurrentStage is not TimerStage.Seeking) 
             && !CustomButtonUtilities.IsInPractice()) return;
-        
+
+        if (!IsValidShooter(shooter) || !CheckAndRecordRateLimit(LastShootVisualTimes, shooter.PlayerId))
+            return;
+
+        splatterSize = Mathf.Clamp(splatterSize, 0f, 0.5f);
         Coroutines.Start(CoShoot(shooter, position));
         if (splatterSize > 0f)
         {
@@ -44,9 +75,20 @@ public static class ShotgunRpc
         if ((ChameleonGameModeManager.Instance == null 
              || ChameleonGameModeManager.Instance.Timer.CurrentStage is not TimerStage.Seeking) 
             && !CustomButtonUtilities.IsInPractice()) return;
-        
+
+        if (victimIds == null || victimIds.Length == 0) return;
+        if (!IsValidShooter(shooter) || !CheckAndRecordRateLimit(LastSplatKillTimes, shooter.PlayerId))
+            return;
+
+        splatterSize = Mathf.Clamp(splatterSize, 0f, 0.5f);
+        var maxKills = Mathf.Max(1, (int)ChameleonOptions.Gameplay.ShotgunKillsPerShot.Value);
+        var processed = 0;
+
         foreach (var victimId in victimIds)
         {
+            if (processed >= maxKills) break;
+            processed++;
+
             var victim = GameData.Instance.GetPlayerById(victimId)?.Object;
             if (!victim)
             {
@@ -56,9 +98,15 @@ public static class ShotgunRpc
 
             if (victim.Data.IsDead || victim.Data.Role is SeekerRole) continue;
 
-            if (ChameleonOptions.Gameplay.InfectionMode) ChameleonInfection.Infect(victim);
+            var infected = ChameleonOptions.Gameplay.InfectionMode.Value;
+            if (infected) ChameleonInfection.Infect(victim);
             else shooter.CustomMurder(victim, MurderResultFlags.Succeeded, teleportMurderer: false);
-            SplatterComponent.CreateSplatter(victim.GetTruePosition(), Palette.PlayerColors[victim.cosmetics.ColorId], splatterSize);
+            RoundSummaryTracker.RecordShotHit(shooter, victim, infected);
+            var colorId = victim.cosmetics != null ? victim.cosmetics.ColorId : -1;
+            var splatterColor = Palette.PlayerColors != null && colorId >= 0 && colorId < Palette.PlayerColors.Length
+                ? (Color)Palette.PlayerColors[colorId]
+                : Color.white;
+            SplatterComponent.CreateSplatter(victim.GetTruePosition(), splatterColor, splatterSize);
         }
     }
     
@@ -67,8 +115,17 @@ public static class ShotgunRpc
     {
         if (!shooter.GetPlayerShotgun(out var shotgun))
         {
-            Error($"Attempted to toggle shotgun for {shooter.Data.PlayerName} but shotgun is null.");
-            return;
+            if (visible)
+            {
+                ShotgunComponent.CreateShotgun(shooter);
+                shooter.GetPlayerShotgun(out shotgun);
+            }
+
+            if (!shotgun)
+            {
+                Error($"Attempted to toggle shotgun for {shooter.Data.PlayerName} but shotgun is null.");
+                return;
+            }
         }
         
         shotgun.gameObject.SetActive(visible);

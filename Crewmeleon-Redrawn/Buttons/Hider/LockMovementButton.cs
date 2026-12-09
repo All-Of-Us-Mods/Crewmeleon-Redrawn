@@ -57,4 +57,12 @@ public class LockMovementButton : CustomActionButton
         OverrideName(IsLocked ? UnlockText : LockText);
         OverrideSprite(IsLocked ? CrewmeleonAssets.UnlockButton.LoadAsset() : CrewmeleonAssets.LockButton.LoadAsset());
     }
+
+    public void ForceUnlock()
+    {
+        if (!IsLocked) return;
+        IsLocked = false;
+        OverrideName(LockText);
+        OverrideSprite(CrewmeleonAssets.LockButton.LoadAsset());
+    }
 }

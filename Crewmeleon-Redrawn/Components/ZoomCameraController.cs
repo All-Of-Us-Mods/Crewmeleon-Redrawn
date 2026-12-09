@@ -14,8 +14,10 @@ public class ZoomCameraController(nint cppPtr) : MonoBehaviour(cppPtr)
     private Camera _zoomCamera;
     private MeshRenderer _zoomRend;
     private SpriteRenderer _zoomFrame;
-    private RenderTexture _camRenderTex;
+    private RenderTexture? _camRenderTex;
+    private Material? _zoomMaterial;
     private FollowerCamera _followerCamera;
+    private bool _initialized;
     private float _zoomSize = 1f;
     private Vector2 _centerPosition;
 
@@ -41,62 +43,126 @@ public class ZoomCameraController(nint cppPtr) : MonoBehaviour(cppPtr)
 
     private void Start()
     {
-        var mainCam = Camera.main!;
-        _followerCamera = mainCam.GetComponent<FollowerCamera>()!;
-        _zoomCamera = gameObject.AddComponent<Camera>();
-        _zoomCamera.orthographic = true;
-        _zoomCamera.orthographicSize = 1f;
-        // main camera clears transparent which left the render texture see through. clear opaque
-        // so the zoom view is solid
-        _zoomCamera.clearFlags = CameraClearFlags.SolidColor;
+        gameObject.SetActive(false);
+    }
 
-        var background = mainCam.backgroundColor;
-        background.a = 1f;
-        _zoomCamera.backgroundColor = background;
-        _zoomCamera.nearClipPlane = mainCam.nearClipPlane;
-        _zoomCamera.farClipPlane = mainCam.farClipPlane;
-        _zoomCamera.cullingMask = mainCam.cullingMask & ~LayerMask.GetMask("UI");
-        _zoomCamera.depth = mainCam.depth - 10;
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null!;
 
-        _camRenderTex = new RenderTexture(512, 512, 16);
-        _zoomCamera.targetTexture = _camRenderTex;
+        if (_zoomCamera != null) _zoomCamera.targetTexture = null;
 
-        var displayObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        displayObj.name = "ZoomCamDisplay";
-        displayObj.layer = LayerMask.NameToLayer("UI");
-        displayObj.transform.SetParent(mainCam.transform, false);
-        displayObj.transform.localPosition = new Vector3(0, 0, 5);
-        displayObj.GetComponent<Collider>().Destroy();
+        if (_camRenderTex != null)
+        {
+            _camRenderTex.Release();
+            Destroy(_camRenderTex);
+            _camRenderTex = null;
+        }
 
-        _zoomRend = displayObj.GetComponent<MeshRenderer>();
+        if (_zoomMaterial != null)
+        {
+            Destroy(_zoomMaterial);
+            _zoomMaterial = null;
+        }
 
-        // Sprites/Default blends so the quad mixed with the world behind it however opaque the
-        // render texture was. Unlit/Texture just ignores alpha
-        var zoomShader = Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default");
-        _zoomRend.material = new Material(zoomShader) { mainTexture = _camRenderTex };
-        _zoomRend.sortingOrder = short.MaxValue - 1;
+        if (_zoomRend != null)
+        {
+            _zoomRend.gameObject.Destroy();
+            _zoomRend = null!;
+        }
 
-        var frameObj = new GameObject("ZoomCamFrame") { layer = LayerMask.NameToLayer("UI") };
-        frameObj.transform.SetParent(mainCam.transform, false);
-        frameObj.transform.localPosition = new Vector3(0, FrameOffsetY, 4.9f);
+        if (_zoomFrame != null)
+        {
+            _zoomFrame.gameObject.Destroy();
+            _zoomFrame = null!;
+        }
+    }
 
-        _zoomFrame = frameObj.AddComponent<SpriteRenderer>();
-        _zoomFrame.sprite = CrewmeleonAssets.ZoomFrame.LoadAsset();
-        _zoomFrame.sortingOrder = short.MaxValue;
+    private bool EnsureInitialized()
+    {
+        if (_initialized && _zoomCamera != null && _zoomRend != null && _zoomFrame != null && _followerCamera != null)
+            return true;
+
+        var mainCam = Camera.main;
+        if (mainCam == null) return false;
+
+        var follower = mainCam.GetComponent<FollowerCamera>();
+        if (follower == null) return false;
+        _followerCamera = follower;
+
+        if (_zoomCamera == null)
+        {
+            _zoomCamera = GetComponent<Camera>() ?? gameObject.AddComponent<Camera>();
+            _zoomCamera.orthographic = true;
+            _zoomCamera.orthographicSize = _zoomSize;
+            // main camera clears transparent which left the render texture see through. clear opaque
+            // so the zoom view is solid
+            _zoomCamera.clearFlags = CameraClearFlags.SolidColor;
+
+            var background = mainCam.backgroundColor;
+            background.a = 1f;
+            _zoomCamera.backgroundColor = background;
+            _zoomCamera.nearClipPlane = mainCam.nearClipPlane;
+            _zoomCamera.farClipPlane = mainCam.farClipPlane;
+            _zoomCamera.cullingMask = mainCam.cullingMask & ~LayerMask.GetMask("UI");
+            _zoomCamera.depth = mainCam.depth - 10;
+
+            _camRenderTex = new RenderTexture(512, 512, 16);
+            _zoomCamera.targetTexture = _camRenderTex;
+        }
+
+        if (_zoomRend == null)
+        {
+            var displayObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            displayObj.name = "ZoomCamDisplay";
+            displayObj.layer = LayerMask.NameToLayer("UI");
+            displayObj.transform.SetParent(mainCam.transform, false);
+            displayObj.transform.localPosition = new Vector3(0, 0, 5);
+            displayObj.GetComponent<Collider>().Destroy();
+
+            _zoomRend = displayObj.GetComponent<MeshRenderer>();
+
+            // Sprites/Default blends so the quad mixed with the world behind it however opaque the
+            // render texture was. Unlit/Texture just ignores alpha
+            var zoomShader = Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default");
+            _zoomMaterial = new Material(zoomShader) { mainTexture = _camRenderTex };
+            _zoomRend.material = _zoomMaterial;
+            _zoomRend.sortingOrder = short.MaxValue - 1;
+            displayObj.SetActive(false);
+        }
+
+        if (_zoomFrame == null)
+        {
+            var frameObj = new GameObject("ZoomCamFrame") { layer = LayerMask.NameToLayer("UI") };
+            frameObj.transform.SetParent(mainCam.transform, false);
+            frameObj.transform.localPosition = new Vector3(0, FrameOffsetY, 4.9f);
+
+            _zoomFrame = frameObj.AddComponent<SpriteRenderer>();
+            _zoomFrame.sprite = CrewmeleonAssets.ZoomFrame.LoadAsset();
+            _zoomFrame.sortingOrder = short.MaxValue;
+            frameObj.SetActive(false);
+        }
 
         UpdateRendDisplaySize();
-
         gameObject.SetActive(false);
-        displayObj.SetActive(false);
-        frameObj.SetActive(false);
+        _initialized = true;
+        return true;
     }
 
     public void ToggleDisplay(bool show = true)
     {
+        if (!show && !_initialized)
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
+        if (!EnsureInitialized()) return;
+
         gameObject.SetActive(show);
-        _zoomRend.gameObject.SetActive(show);
-        _zoomFrame.gameObject.SetActive(show);
-        if (show)
+        if (_zoomRend != null) _zoomRend.gameObject.SetActive(show);
+        if (_zoomFrame != null) _zoomFrame.gameObject.SetActive(show);
+        if (show && _followerCamera != null && _followerCamera.Target != null)
         {
             _centerPosition = _followerCamera.Target.transform.position + (Vector3)_followerCamera.Offset;
             transform.position = _centerPosition;
@@ -105,7 +171,7 @@ public class ZoomCameraController(nint cppPtr) : MonoBehaviour(cppPtr)
 
     private void Update()
     {
-        if (!PlayerControl.LocalPlayer.HasModifier<PaintingModifier>() && IsActive)
+        if (PlayerControl.LocalPlayer == null || (!PlayerControl.LocalPlayer.HasModifier<PaintingModifier>() && IsActive))
         {
             ToggleDisplay(false);
             return;
@@ -113,6 +179,8 @@ public class ZoomCameraController(nint cppPtr) : MonoBehaviour(cppPtr)
 
         UpdateRendDisplaySize();
         HandleScrollZoom();
+
+        if (_followerCamera == null || _followerCamera.Target == null) return;
 
         _centerPosition = Vector3.Lerp(_centerPosition, _followerCamera.Target.transform.position + (Vector3)_followerCamera.Offset, 5f * Time.deltaTime);
         transform.position = _centerPosition;
@@ -166,7 +234,10 @@ public class ZoomCameraController(nint cppPtr) : MonoBehaviour(cppPtr)
 
     private void UpdateRendDisplaySize()
     {
-        var worldSize = Camera.main!.orthographicSize * 2f * ZoomRendFraction;
+        var mainCam = Camera.main;
+        if (mainCam == null || _zoomRend == null) return;
+
+        var worldSize = mainCam.orthographicSize * 2f * ZoomRendFraction;
         _zoomRend.transform.localScale = new Vector3(worldSize, worldSize, 1f);
 
         if (!_zoomFrame || _zoomFrame.sprite == null) return;

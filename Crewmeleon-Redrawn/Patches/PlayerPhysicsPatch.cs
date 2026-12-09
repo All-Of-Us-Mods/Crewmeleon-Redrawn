@@ -33,6 +33,7 @@ public static class PlayerPhysicsPatch
     {
         speedMod = 0f;
         var player = physics.myPlayer;
+        if (!player) return false;
         if (!player.CanMove()) return true;
         if (!ChameleonGameModeManager.Instance) return false;
         if (player.Data && player.Data.IsDead) return false;

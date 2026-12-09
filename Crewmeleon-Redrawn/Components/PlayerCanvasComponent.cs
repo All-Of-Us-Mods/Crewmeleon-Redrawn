@@ -69,7 +69,11 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
 
     private bool _initialized;
 
-    private void Start() => EnsureInitialized();
+    private void Awake()
+    {
+        if (!_initialized)
+            gameObject.SetActive(false);
+    }
 
     /// <summary>
     /// Unity only runs Start on an active object and not until next frame. role assignment comes
@@ -143,8 +147,15 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
     {
         EnsureInitialized();
 
+        var zValue = OptionGroupSingleton<GameplayOptions>.Instance.HideOnObjects
+                     || OptionGroupSingleton<GameplayOptions>.Instance.AlwaysOnTop
+            ? -0.3f
+            : 0f;
+        transform.localPosition = new Vector3(0f, 0f, zValue);
+
         gameObject.SetActive(true);
-        _playerRend.material = Player.cosmetics.bodySprites[0].BodySprite.material;
+        _playerRend.material = Player.cosmetics?.currentBodySprite?.BodySprite?.material
+            ?? Player.cosmetics?.bodySprites?.ToArray().FirstOrDefault()?.BodySprite?.material;
         Player.cosmetics.Visible = false;
         Player.cosmetics.lockVisible = true;
     }
@@ -175,9 +186,10 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         UpdateBrushCursor();
 
         // couldn't have done it in the button itself because buttons dont have update only fixed update
-        if (CustomButtonSingleton<PickColorButton>.Instance.ShouldCommitPick())
+        var pickColorButton = CustomButtonSingleton<PickColorButton>.Instance;
+        if (pickColorButton != null && pickColorButton.ShouldCommitPick())
         {
-            Coroutines.Start(CustomButtonSingleton<PickColorButton>.Instance.CoPickColor(this));
+            Coroutines.Start(pickColorButton.CoPickColor(this));
  
             // CoPickColor clears IsPicking before it yields so without this the button youre
             // still holding starts painting next frame
@@ -187,7 +199,7 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         }
 
         // dragging to pick a colour shouldnt leave a stroke behind
-        if (CustomButtonSingleton<PickColorButton>.Instance.IsPicking) return;
+        if (pickColorButton is { IsPicking: true }) return;
 
         if (OptionGroupSingleton<GameplayOptions>.Instance.AllowUndo.Value
             && Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Z))
@@ -200,7 +212,7 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         {
             // otherwise a stroke interrupted mid drag never gets sent or recorded
             FinishAnyStroke();
-            CustomButtonSingleton<PickColorButton>.Instance.BeginPick(fromKey: true);
+            pickColorButton?.BeginPick(fromKey: true);
             return;
         }
 
@@ -250,6 +262,17 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
 
         CompositeStroke(_pendingBrush);
 
+        if (_pendingPoints.Count >= PointsPerChunk * 16)
+        {
+            EndStroke();
+            _pendingBrush = BrushStamp.From(Brush);
+            _pendingPoints.Clear();
+            _pendingPoints.Add(point);
+            BeginStroke();
+            StampCircle(point, _pendingBrush);
+            CompositeStroke(_pendingBrush);
+        }
+
         _lastPixel = point;
         Flush();
     }
@@ -258,7 +281,7 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
     {
         if (!_brushCursor) CreateBrushCursor();
 
-        if (CustomButtonSingleton<PickColorButton>.Instance.IsPicking
+        if (CustomButtonSingleton<PickColorButton>.Instance is { IsPicking: true }
             || !TryGetWorldMouse(out var worldMouse))
         {
             ShowBrushCursor(false);
@@ -307,6 +330,9 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
     private void OnDestroy()
     {
         if (_brushCursor) _brushCursor.gameObject.Destroy();
+        if (_playerRend != null && _playerRend.sprite != null) Destroy(_playerRend.sprite);
+        if (_canvasRend != null && _canvasRend.sprite != null) Destroy(_canvasRend.sprite);
+        if (_texture != null) Destroy(_texture);
     }
 
     private void HandleBrushRadiusScroll()
@@ -367,32 +393,60 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         SendStroke(strokeId, _pendingBrush, points);
     }
 
-    private sealed class RemoteStrokeAssembly(uint chunkCount)
+    public const int MaxPointsPerChunk = 256;
+    public const int MaxChunksPerStroke = 64;
+    public const int MaxTotalPointsPerStroke = 8192;
+    public const int MaxPendingRemoteStrokes = 32;
+    public const int MaxPendingRemoteUndos = 32;
+    private const float StaleRemoteStrokeTimeoutSeconds = 15f;
+
+    private sealed class RemoteStrokeAssembly(uint chunkCount, float createdAt)
     {
         public readonly Vector2Int[][] Chunks = new Vector2Int[chunkCount][];
         public BrushStamp Brush;
         public bool HasBrush;
         public int ReceivedChunks;
+        public int TotalPoints;
+        public float LastUpdatedAt = createdAt;
 
         public bool IsComplete => HasBrush && ReceivedChunks == Chunks.Length;
     }
 
     private readonly Dictionary<uint, RemoteStrokeAssembly> _remoteStrokes = [];
     private readonly Dictionary<uint, uint> _remoteUndos = [];
+    private readonly Dictionary<uint, float> _remoteUndoTimes = [];
     private uint _nextRemoteSequenceId;
 
     public void ReceiveRemoteStrokeChunk(StrokeChunk chunk)
     {
         EnsureInitialized();
 
-        if (chunk.ChunkCount == 0 || chunk.ChunkIndex >= chunk.ChunkCount
-                                  || chunk.StrokeId < _nextRemoteSequenceId)
+        var now = Time.realtimeSinceStartup;
+        PruneStaleRemoteStrokes(now);
+
+        if (chunk.ChunkCount == 0
+            || chunk.ChunkCount > MaxChunksPerStroke
+            || chunk.ChunkIndex >= chunk.ChunkCount
+            || chunk.Points is null
+            || chunk.Points.Length == 0
+            || chunk.Points.Length > MaxPointsPerChunk
+            || chunk.StrokeId < _nextRemoteSequenceId)
+        {
+            return;
+        }
+
+        if (chunk.IsFirst && (chunk.Brush.Radius < BrushSettings.MinRadius || chunk.Brush.Radius > BrushSettings.MaxRadius))
             return;
 
+        var isNew = false;
         if (!_remoteStrokes.TryGetValue(chunk.StrokeId, out var stroke))
         {
-            stroke = new RemoteStrokeAssembly(chunk.ChunkCount);
+            if (_remoteStrokes.Count >= MaxPendingRemoteStrokes)
+                return;
+
+            stroke = new RemoteStrokeAssembly(chunk.ChunkCount, now);
             _remoteStrokes.Add(chunk.StrokeId, stroke);
+            isNew = true;
         }
         else if (stroke.Chunks.Length != chunk.ChunkCount)
         {
@@ -402,8 +456,24 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         var chunkIndex = (int)chunk.ChunkIndex;
         if (stroke.Chunks[chunkIndex] != null) return;
 
-        stroke.Chunks[chunkIndex] = chunk.Points;
+        if (stroke.TotalPoints + chunk.Points.Length > MaxTotalPointsPerStroke)
+        {
+            if (isNew) _remoteStrokes.Remove(chunk.StrokeId);
+            return;
+        }
+
+        var clampedPoints = new Vector2Int[chunk.Points.Length];
+        for (var i = 0; i < chunk.Points.Length; i++)
+        {
+            clampedPoints[i] = new Vector2Int(
+                Mathf.Clamp(chunk.Points[i].x, -MaxOffCanvas, _width + MaxOffCanvas),
+                Mathf.Clamp(chunk.Points[i].y, -MaxOffCanvas, _height + MaxOffCanvas));
+        }
+
+        stroke.Chunks[chunkIndex] = clampedPoints;
         stroke.ReceivedChunks++;
+        stroke.TotalPoints += clampedPoints.Length;
+        stroke.LastUpdatedAt = now;
 
         if (chunk.IsFirst)
         {
@@ -414,13 +484,98 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         ApplyCompletedRemoteActions();
     }
 
+    private void PruneStaleRemoteStrokes(float now)
+    {
+        if (_remoteStrokes.Count > 0)
+        {
+            List<uint>? expired = null;
+            foreach (var (strokeId, assembly) in _remoteStrokes)
+            {
+                if (!assembly.IsComplete && now - assembly.LastUpdatedAt > StaleRemoteStrokeTimeoutSeconds)
+                {
+                    expired ??= [];
+                    expired.Add(strokeId);
+                }
+            }
+
+            if (expired != null)
+            {
+                foreach (var strokeId in expired)
+                    _remoteStrokes.Remove(strokeId);
+
+                while (expired.Contains(_nextRemoteSequenceId))
+                    _nextRemoteSequenceId++;
+            }
+        }
+
+        if (_remoteUndoTimes.Count > 0)
+        {
+            List<uint>? expiredUndos = null;
+            foreach (var (seqId, queuedAt) in _remoteUndoTimes)
+            {
+                if (now - queuedAt > StaleRemoteStrokeTimeoutSeconds)
+                {
+                    expiredUndos ??= [];
+                    expiredUndos.Add(seqId);
+                }
+            }
+
+            if (expiredUndos != null)
+            {
+                foreach (var seqId in expiredUndos)
+                {
+                    _remoteUndos.Remove(seqId);
+                    _remoteUndoTimes.Remove(seqId);
+                }
+            }
+        }
+
+        if ((_remoteStrokes.Count > 0 || _remoteUndos.Count > 0)
+            && !_remoteStrokes.ContainsKey(_nextRemoteSequenceId)
+            && !_remoteUndos.ContainsKey(_nextRemoteSequenceId))
+        {
+            var oldestPendingAt = float.MaxValue;
+            var minQueuedId = uint.MaxValue;
+
+            foreach (var (strokeId, assembly) in _remoteStrokes)
+            {
+                if (strokeId < minQueuedId) minQueuedId = strokeId;
+                if (assembly.LastUpdatedAt < oldestPendingAt) oldestPendingAt = assembly.LastUpdatedAt;
+            }
+
+            foreach (var strokeId in _remoteUndos.Keys)
+            {
+                if (strokeId < minQueuedId) minQueuedId = strokeId;
+                if (_remoteUndoTimes.TryGetValue(strokeId, out var queuedAt) && queuedAt < oldestPendingAt)
+                    oldestPendingAt = queuedAt;
+            }
+
+            if (minQueuedId != uint.MaxValue
+                && minQueuedId > _nextRemoteSequenceId
+                && now - oldestPendingAt > StaleRemoteStrokeTimeoutSeconds)
+            {
+                _nextRemoteSequenceId = minQueuedId;
+                ApplyCompletedRemoteActions();
+            }
+        }
+    }
+
     public void ReceiveRemoteUndo(StrokeUndoRequest request)
     {
         EnsureInitialized();
 
-        if (request.SequenceId < _nextRemoteSequenceId || _remoteUndos.ContainsKey(request.SequenceId)) return;
+        var now = Time.realtimeSinceStartup;
+        PruneStaleRemoteStrokes(now);
+
+        if (request.SequenceId < _nextRemoteSequenceId
+            || _remoteUndos.ContainsKey(request.SequenceId)
+            || _remoteUndos.Count >= MaxPendingRemoteUndos)
+        {
+            return;
+        }
 
         _remoteUndos.Add(request.SequenceId, request.StrokeId);
+        _remoteUndoTimes[request.SequenceId] = now;
         ApplyCompletedRemoteActions();
     }
 
@@ -430,6 +585,7 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         {
             if (_remoteUndos.Remove(_nextRemoteSequenceId, out var undoneStrokeId))
             {
+                _remoteUndoTimes.Remove(_nextRemoteSequenceId);
                 _nextRemoteSequenceId++;
                 UndoStroke(undoneStrokeId);
                 continue;

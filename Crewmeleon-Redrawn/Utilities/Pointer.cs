@@ -1,4 +1,3 @@
-using MiraAPI;
 using UnityEngine;
 
 namespace CrewmeleonRedrawn.Utilities;
@@ -6,7 +5,7 @@ namespace CrewmeleonRedrawn.Utilities;
 /// <summary>mouse on desktop, first touch on mobile</summary>
 public static class Pointer
 {
-    public static bool IsMobile => MiraApiPlugin.IsMobile;
+    public static bool IsMobile => CrewmeleonRedrawnPlugin.IsMobile;
 
     public static bool TryGetPosition(out Vector2 position)
     {

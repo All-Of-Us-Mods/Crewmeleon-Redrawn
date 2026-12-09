@@ -56,7 +56,7 @@ public static class BrushPanel
         var resized = CrewmeleonStyles.RefreshIfResolutionChanged();
 
         var painting = IsPainting();
-        var picking = CustomButtonSingleton<PickColorButton>.Instance.IsPicking;
+        var picking = CustomButtonSingleton<PickColorButton>.Instance?.IsPicking ?? false;
         var version = BrushStore.Local.Version;
 
         if (!toggled && !resized

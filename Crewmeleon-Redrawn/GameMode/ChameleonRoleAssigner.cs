@@ -13,6 +13,7 @@ namespace CrewmeleonRedrawn.GameMode;
 public static class ChameleonRoleAssigner
 {
     private static ManualLogSource Log => Logger<CrewmeleonRedrawnPlugin>.Instance;
+    public static bool StartedSolo { get; set; }
 
     public static void AssignRoles()
     {
@@ -22,22 +23,28 @@ public static class ChameleonRoleAssigner
 
         if (players.Count == 0)
         {
+            StartedSolo = false;
             Log.LogError("AssignRoles called with zero valid players. Aborting.");
             return;
         }
 
-        if (players.Count == 1)
+        StartedSolo = players.Count == 1;
+
+        if (StartedSolo)
         {
             players[0].RpcSetRole((RoleTypes)RoleId.Get<SeekerRole>(), false);
             return;
         }
 
+        var maxTotalSeekers = players.Count - 1;
         var seekers = GetForcedSeekers();
+        if (seekers.Count > maxTotalSeekers)
+            seekers = seekers.Take(maxTotalSeekers).ToList();
 
         players = players.Randomize();
         players.RemoveAll(seekers.Contains);
 
-        var maxRandom = players.Count;
+        var maxRandom = Math.Max(0, maxTotalSeekers - seekers.Count);
         var randomSeekerCount = Math.Clamp(
             ChameleonOptions.Gameplay.SeekersCount - seekers.Count,
             0,
@@ -60,7 +67,7 @@ public static class ChameleonRoleAssigner
         AssignTeamRoles(hiders, (RoleTypes)RoleId.Get<HiderRole>());
         AssignTeamRoles(seekers, (RoleTypes)RoleId.Get<SeekerRole>());
 
-        Log.LogMessage($"Crewmeleon RoleGen: Target seekers: {ChameleonOptions.Gameplay.SeekersCount}, " +
+        Log.LogMessage($"Crewmeleon RoleGen: Target seekers: {ChameleonOptions.Gameplay.SeekersCount.Value}, " +
                        $"Forced: {seekers.Count - randomSeekerCount}, Random: {randomSeekerCount}, " +
                        $"Total seekers: {seekers.Count}, Total hiders: {hiders.Count}, " +
                        $"Total players: {players.Count + seekers.Count}");

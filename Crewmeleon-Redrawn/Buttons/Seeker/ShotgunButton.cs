@@ -1,4 +1,5 @@
-﻿using CrewmeleonRedrawn.GameMode;
+﻿using CrewmeleonRedrawn.Components;
+using CrewmeleonRedrawn.GameMode;
 using CrewmeleonRedrawn.Networking;
 using CrewmeleonRedrawn.Roles;
 using CrewmeleonRedrawn.Utilities;
@@ -41,7 +42,12 @@ public class ShotgunButton : CustomActionButton
     public void ToggleShotgun()
     {
         var hasShotgun = PlayerControl.LocalPlayer.GetPlayerShotgun(out _);
-        if (!hasShotgun) return;
+        if (!hasShotgun)
+        {
+            ShotgunComponent.CreateShotgun(PlayerControl.LocalPlayer);
+            hasShotgun = PlayerControl.LocalPlayer.GetPlayerShotgun(out _);
+            if (!hasShotgun) return;
+        }
 
         Equipped = !Equipped;
         Cursor.SetCursor(Equipped ? CrewmeleonAssets.TargetSprite.LoadAsset().texture : null, new Vector2(512, 512),

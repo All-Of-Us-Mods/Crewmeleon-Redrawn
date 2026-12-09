@@ -30,5 +30,11 @@ public static class StateManager
         return conditions.Count == 0 ? defaultValue : conditions.All(state => state.Condition());
     }
     
+    public static void ClearPlayerModifiers(PlayerControl player, PlayerModifier modifier)
+    {
+        if (player && PlayerModifiers.TryGetValue(player, out var modifiers))
+            modifiers.Remove(modifier);
+    }
+
     public static void ClearAll() => PlayerModifiers.Clear();
 }

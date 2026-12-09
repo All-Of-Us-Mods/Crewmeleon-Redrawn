@@ -39,6 +39,9 @@ public class RpcSendStroke(CrewmeleonRedrawnPlugin plugin, uint id)
 
     public override StrokeChunk Read(MessageReader reader)
     {
+        if (reader.BytesRemaining < 3)
+            return InvalidChunk();
+
         var strokeId = reader.ReadPackedUInt32();
         var chunkIndex = reader.ReadPackedUInt32();
         var chunkCount = reader.ReadPackedUInt32();
@@ -46,14 +49,33 @@ public class RpcSendStroke(CrewmeleonRedrawnPlugin plugin, uint id)
         var brush = default(BrushStamp);
         if (chunkIndex == 0)
         {
+            if (reader.BytesRemaining < 7)
+                return InvalidChunk();
+
             brush = new BrushStamp(
                 reader.ReadColor32(),
                 reader.ReadByte(),
                 reader.ReadByte(),
                 reader.ReadByte());
+
+            if (brush.Radius < BrushSettings.MinRadius || brush.Radius > BrushSettings.MaxRadius)
+                return InvalidChunk();
         }
 
+        if (reader.BytesRemaining < 1)
+            return InvalidChunk();
+
         var count = reader.ReadPackedUInt32();
+        if (chunkCount == 0
+            || chunkCount > PlayerCanvasComponent.MaxChunksPerStroke
+            || chunkIndex >= chunkCount
+            || count == 0
+            || count > PlayerCanvasComponent.MaxPointsPerChunk
+            || count * 4UL > (ulong)reader.BytesRemaining)
+        {
+            return InvalidChunk();
+        }
+
         var points = new Vector2Int[count];
         for (var i = 0; i < count; i++)
         {
@@ -62,6 +84,8 @@ public class RpcSendStroke(CrewmeleonRedrawnPlugin plugin, uint id)
 
         return new StrokeChunk(strokeId, chunkIndex, chunkCount, brush, points);
     }
+
+    private static StrokeChunk InvalidChunk() => new(0, 0, 0, default, []);
 
     // byte by byte on purpose, writer.Write((short)v) picked the int overload and wrote 4 bytes
     // while the reader took 2 so every point after the first came out garbage
@@ -80,6 +104,9 @@ public class RpcSendStroke(CrewmeleonRedrawnPlugin plugin, uint id)
 
     public override void Handle(PlayerControl innerNetObject, StrokeChunk data)
     {
+        if (data.ChunkCount == 0 || data.Points.Length == 0)
+            return;
+
         // includeInactive, the canvas object is inactive until youre a hider
         var canvas = innerNetObject.gameObject.GetComponentInChildren<PlayerCanvasComponent>(true);
         if (canvas == null)

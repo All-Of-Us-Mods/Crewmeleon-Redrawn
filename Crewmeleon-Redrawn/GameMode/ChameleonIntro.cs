@@ -22,6 +22,8 @@ public static class ChameleonIntro
         Logger.GlobalInstance.Info("IntroCutscene :: CoBegin() :: Game Mode: Hide and Seek (MiraAPI)", null);
 
         intro.LogPlayerRoleData();
+        RoundSummaryTracker.CaptureStartingRoles();
+        ChameleonGameModeManager.Instance?.PlayerTracker.RefreshTrackedPlayers();
         intro.HideAndSeekPanels.SetActive(true);
 
         intro.CrewmateRules.SetActive(!ChameleonGameMode.AmImpostor);
@@ -32,7 +34,7 @@ public static class ChameleonIntro
         intro.TeamTitle.gameObject.SetActive(false);
         intro.BackgroundBar.enabled = false;
 
-        var impostors = PlayerControl.AllPlayerControls.ToArray().Where(x => x.Data.Role.IsImpostor).ToList();
+        var impostors = PlayerControl.AllPlayerControls.ToArray().Where(x => x != null && x.Data != null && x.Data.Role != null && x.Data.Role.IsImpostor).ToList();
         var modeTitle = intro.transform.Find("HnS Stuff/Mode Title Background/Mode Title").GetComponent<TextMeshPro>();
         modeTitle.gameObject.GetComponent<TextTranslatorTMP>().Destroy();
         modeTitle.text = "Crewmeleon";
@@ -105,7 +107,11 @@ public static class ChameleonIntro
         intro.CrewmateRules.SetActive(false);
         intro.ImpostorRules.SetActive(false);
 
-        ChameleonGameModeManager.Instance?.Timer.SetStage(TimerStage.Hiding);
+        var timer = ChameleonGameModeManager.Instance?.Timer;
+        if (timer is { CurrentStage: TimerStage.Hiding })
+            timer.SetStage(TimerStage.Hiding);
+
+        AirshipSpawnUtility.EnsureValidLocalSpawn();
 
         var hideTimer = ChameleonOptions.Gameplay.HideTime.Value;
         
@@ -205,12 +211,15 @@ public static class ChameleonIntro
 
     private static void PlayHiderIntro(IntroCutscene intro, List<PlayerControl> impostors, float hideTimer)
     {
+        if (ChameleonGameModeManager.Instance?.Timer is { CurrentStage: not TimerStage.Hiding })
+            return;
+
         ShipStatus.Instance.HideCountdown = hideTimer;
 
         foreach (var impostor in impostors)
         {
             if (impostor == null)
-                return;
+                continue;
 
             if (AprilFoolsMode.ShouldHorseAround())
             {
@@ -226,21 +235,30 @@ public static class ChameleonIntro
                 impostor.cosmetics.SetBodyCosmeticsVisible(false);
             }
 
-            Coroutines.Start(CoPauseSeekerAnim(impostor.MyPhysics.Animations.Animator));
+            Coroutines.Start(CoPauseSeekerAnim(impostor, impostor.MyPhysics.Animations.Animator));
         }
     }
 
-    private static IEnumerator CoPauseSeekerAnim(SpriteAnim animator)
+    private static IEnumerator CoPauseSeekerAnim(PlayerControl impostor, SpriteAnim animator)
     {
+        if (animator == null) yield break;
+
         var timer = ChameleonGameModeManager.Instance?.Timer;
 
         animator.SetTime(5);
         animator.Pause();
         
-        while (timer?.GetTimeLeft() >= 5f)
+        while (timer != null && timer.CurrentStage == TimerStage.Hiding && timer.GetTimeLeft() >= 5f && animator != null && impostor != null)
         {
             yield return null;
         }
-        animator.Resume();
+
+        if (animator != null && animator.gameObject != null)
+            animator.Resume();
+
+        if ((timer == null || timer.CurrentStage != TimerStage.Hiding) && impostor != null)
+        {
+            ChameleonInfection.WakeUpSeeker(impostor);
+        }
     }
 }

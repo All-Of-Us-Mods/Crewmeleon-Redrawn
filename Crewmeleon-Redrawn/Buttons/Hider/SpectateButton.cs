@@ -49,25 +49,41 @@ public class SpectateButton : CustomActionButton
 
     private IEnumerator CoBeginSpectating()
     {
-        yield return HudManager.Instance.StartCoroutine(HudManager.Instance.CoFadeFullScreen(Color.clear, Color.black, 0.2f));
+        var hud = HudManager.Instance;
+        if (hud != null)
+            yield return hud.StartCoroutine(hud.CoFadeFullScreen(Color.clear, Color.black, 0.2f));
         yield return new WaitForSeconds(0.05f);
 
-        PlayerControl.LocalPlayer.RpcAddModifier<SpectatingModifier>();
-        OverrideName(StopSpectatingText);
+        var local = PlayerControl.LocalPlayer;
+        if (local != null
+            && local.Data != null
+            && !local.Data.IsDead
+            && ChameleonGameModeManager.Instance?.CurrentStage != TimerStage.Revelation
+            && SpectatingModifier.GetSpectateTargets().Count > 0)
+        {
+            local.RpcAddModifier<SpectatingModifier>();
+        }
 
         yield return new WaitForSeconds(0.05f);
-        yield return HudManager.Instance.StartCoroutine(HudManager.Instance.CoFadeFullScreen(Color.black, Color.clear, 0.2f));
+        hud = HudManager.Instance;
+        if (hud != null)
+            yield return hud.StartCoroutine(hud.CoFadeFullScreen(Color.black, Color.clear, 0.2f));
     }
 
     private IEnumerator CoStopSpectating()
     {
-        yield return HudManager.Instance.StartCoroutine(HudManager.Instance.CoFadeFullScreen(Color.clear, Color.black, 0.2f));
+        var hud = HudManager.Instance;
+        if (hud != null)
+            yield return hud.StartCoroutine(hud.CoFadeFullScreen(Color.clear, Color.black, 0.2f));
         yield return new WaitForSeconds(0.05f);
 
-        PlayerControl.LocalPlayer.RpcRemoveModifier<SpectatingModifier>();
+        if (PlayerControl.LocalPlayer != null)
+            PlayerControl.LocalPlayer.RpcRemoveModifier<SpectatingModifier>();
         OverrideName(SpectateText);
 
         yield return new WaitForSeconds(0.05f);
-        yield return HudManager.Instance.StartCoroutine(HudManager.Instance.CoFadeFullScreen(Color.black, Color.clear, 0.2f));
+        hud = HudManager.Instance;
+        if (hud != null)
+            yield return hud.StartCoroutine(hud.CoFadeFullScreen(Color.black, Color.clear, 0.2f));
     }
 }

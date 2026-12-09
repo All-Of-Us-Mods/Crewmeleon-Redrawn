@@ -38,9 +38,9 @@ public class SeekerRole : ImpostorRole, ICustomRole
 
         if (!targetPlayer.AmOwner) return;
 
-        if (CustomButtonSingleton<ShotgunButton>.Instance.Equipped)
+        if (CustomButtonSingleton<ShotgunButton>.Instance is { Equipped: true } shotgunButton)
         {
-            CustomButtonSingleton<ShotgunButton>.Instance.ToggleShotgun();
+            shotgunButton.ToggleShotgun();
         }
     }
 }

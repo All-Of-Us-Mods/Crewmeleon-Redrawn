@@ -1,9 +1,12 @@
-﻿using System.Collections;
+using System.Collections;
+using CrewmeleonRedrawn.Buttons.Seeker;
 using CrewmeleonRedrawn.GameMode;
 using CrewmeleonRedrawn.Networking;
 using CrewmeleonRedrawn.Roles;
 using CrewmeleonRedrawn.Utilities;
+using Il2CppInterop.Runtime.Attributes;
 using MiraAPI.GameOptions;
+using MiraAPI.Hud;
 using Reactor.Utilities;
 using Reactor.Utilities.Attributes;
 using Reactor.Utilities.Extensions;
@@ -25,12 +28,24 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
     private int _lastNetworkedAngle = 0;
     private int _networkedThreshold = 15;
     private float _currentCooldown = 0f;
+    private Vector2 _lastAimScreenPos;
+    private bool _hasAimScreenPos;
+    private bool _initialized;
+    private bool _handColorStarted;
     private readonly LayerMask _uiLayer = LayerMask.NameToLayer("UI");
 
-    private void Start()
+    private void Awake()
     {
+        EnsureInitialized();
+    }
+
+    public void EnsureInitialized()
+    {
+        if (_initialized) return;
+        _initialized = true;
+
         _rend = GetComponent<SpriteRenderer>();
-        
+
         var hands = new GameObject("Hands")
         {
             transform =
@@ -44,7 +59,7 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
 
         _handsRend = hands.AddComponent<SpriteRenderer>();
         _handsRend.sprite = CrewmeleonAssets.Hands.LoadAsset();
-        
+
         var muzzle = new GameObject("Muzzle")
         {
             transform =
@@ -60,28 +75,94 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         _muzzleRend.sprite = CrewmeleonAssets.MuzzleFlash.LoadAsset();
         muzzle.gameObject.SetActive(false);
 
+        TryStartHandColor();
+    }
+
+    public void Initialize(PlayerControl owner)
+    {
+        Owner = owner;
+        EnsureInitialized();
+        TryStartHandColor();
+    }
+
+    private void OnEnable()
+    {
+        RefreshHandColor();
+    }
+
+    private void RefreshHandColor()
+    {
+        if (!Owner || !_handsRend || !Owner.cosmetics) return;
+
+        var material = Owner.cosmetics.currentBodySprite?.BodySprite?.material
+            ?? Owner.cosmetics.bodySprites?.ToArray().FirstOrDefault()?.BodySprite?.material;
+        if (material != null)
+            _handsRend.material = material;
+
+        Owner.SetPlayerMaterialColors(_handsRend);
+    }
+
+    private void TryStartHandColor()
+    {
+        if (_handColorStarted || !Owner || !_handsRend) return;
+        _handColorStarted = true;
         Coroutines.Start(CoUpdateHandColor(Owner, _handsRend));
-        gameObject.SetActive(false);
     }
     
     private void Update()
     {
+        if (!Owner || !_rend || !_handsRend || !_muzzleRend)
+        {
+            if (HasRawShotInput())
+                LogDumpUtility.RecordShotDiagnostic("OwnerNullOrNotLocal", $"ownerNull={Owner == null}");
+            return;
+        }
+
         _rend.enabled = _handsRend.enabled = _muzzleRend.enabled = !Owner.onLadder;
-        if (Owner.onLadder || !Owner.AmOwner) return;
+
+        if (!Owner.AmOwner)
+        {
+            if (HasRawShotInput() && PlayerControl.LocalPlayer == Owner)
+                LogDumpUtility.RecordShotDiagnostic("OwnerNullOrNotLocal");
+            return;
+        }
+
+        var hasShotInput = HasRawShotInput();
+
+        if (Owner.onLadder)
+        {
+            if (hasShotInput) LogDumpUtility.RecordShotDiagnostic("OnLadder");
+            return;
+        }
 
         if (_currentCooldown > 0f)
         {
             _currentCooldown -= Time.deltaTime;
+            var chatOpen = HudManager.Instance?.Chat?.IsOpenOrOpening == true;
+            if (hasShotInput && !chatOpen)
+                LogDumpUtility.RecordShotDiagnostic("CooldownActive", $"remaining={Mathf.Max(0f, _currentCooldown):0.00}s");
             return;
         }
 
-        if (!Input.GetMouseButtonDown(0)) return;
+        if (!TryGetShotScreenPosition(out var shotScreenPos)) return;
         if ((ChameleonGameModeManager.Instance == null 
             || ChameleonGameModeManager.Instance.Timer.CurrentStage is not TimerStage.Seeking)
-            && !CustomButtonUtilities.IsInPractice()) return;
+            && !CustomButtonUtilities.IsInPractice())
+        {
+            var stageName = ChameleonGameModeManager.Instance != null
+                ? ChameleonGameModeManager.Instance.Timer.CurrentStage.ToString()
+                : "None";
+            LogDumpUtility.RecordShotDiagnostic("NotSeekingStage", $"stage={stageName}");
+            return;
+        }
+
+        if (!gameObject.activeInHierarchy || !_rend.enabled)
+        {
+            LogDumpUtility.RecordShotDiagnostic("ShotgunInactiveOrHidden");
+            return;
+        }
         
-        if (PassiveButtonManager.Instance.currentOver != null && PassiveButtonManager.Instance.currentOver.gameObject.layer == _uiLayer) return;
-        Vector2 worldPos = Camera.main!.ScreenToWorldPoint(Input.mousePosition);
+        Vector2 worldPos = Camera.main!.ScreenToWorldPoint(shotScreenPos);
         
         /* todo: raycast incomplete, fix after release
         var origin = Owner.GetTruePosition();
@@ -124,6 +205,198 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         _currentCooldown = OptionGroupSingleton<GameplayOptions>.Instance.ShotgunCooldown.Value;
     }
 
+    public void ResetState()
+    {
+        EnsureInitialized();
+        _currentCooldown = 0f;
+        _lastNetworkedAngle = 0;
+        _hasAimScreenPos = false;
+        transform.rotation = Quaternion.identity;
+        gameObject.SetActive(true);
+    }
+
+    public static void CheckInactiveShotDiagnostic()
+    {
+        var local = PlayerControl.LocalPlayer;
+        if (!local || local.Data?.Role is not SeekerRole || local.Data.IsDead) return;
+        if (CustomButtonSingleton<ShotgunButton>.Instance is not { Equipped: true }) return;
+        if (HudManager.Instance != null && HudManager.Instance.Chat != null && HudManager.Instance.Chat.IsOpenOrOpening) return;
+        if (!HasRawShotInput()) return;
+
+        if (!local.GetPlayerShotgun(out var shotgun) || !shotgun || !shotgun.gameObject.activeInHierarchy)
+        {
+            LogDumpUtility.RecordShotDiagnostic("ShotgunInactiveOrHidden");
+        }
+    }
+
+    private static bool HasRawShotInput()
+    {
+        if (!CrewmeleonRedrawnPlugin.IsMobile)
+            return Input.GetMouseButtonDown(0);
+
+        for (var i = 0; i < Input.touchCount; i++)
+        {
+            if (Input.GetTouch(i).phase == TouchPhase.Began)
+                return true;
+        }
+
+        return Input.touchCount == 0 && Input.GetMouseButtonDown(0);
+    }
+
+    [HideFromIl2Cpp]
+    private bool TryGetShotScreenPosition(out Vector2 screenPos)
+    {
+        screenPos = default;
+        var chatOpen = HudManager.Instance != null && HudManager.Instance.Chat != null && HudManager.Instance.Chat.IsOpenOrOpening;
+
+        if (!CrewmeleonRedrawnPlugin.IsMobile)
+        {
+            if (!Input.GetMouseButtonDown(0)) return false;
+            if (chatOpen)
+            {
+                LogDumpUtility.RecordShotDiagnostic("ChatOpen");
+                return false;
+            }
+
+            if (PassiveButtonManager.Instance != null
+                && PassiveButtonManager.Instance.currentOver != null
+                && PassiveButtonManager.Instance.currentOver.isActiveAndEnabled
+                && PassiveButtonManager.Instance.currentOver.gameObject.layer == _uiLayer)
+            {
+                LogDumpUtility.RecordShotDiagnostic("UiBlocked", PassiveButtonManager.Instance.currentOver.name);
+                return false;
+            }
+
+            screenPos = Input.mousePosition;
+            return true;
+        }
+
+        string? blockedUiName = null;
+        for (var i = 0; i < Input.touchCount; i++)
+        {
+            var touch = Input.GetTouch(i);
+            if (touch.phase != TouchPhase.Began) continue;
+            if (chatOpen)
+            {
+                LogDumpUtility.RecordShotDiagnostic("ChatOpen");
+                return false;
+            }
+
+            if (IsScreenPositionOverUi(touch.position, out var uiName))
+            {
+                blockedUiName ??= uiName;
+                continue;
+            }
+
+            screenPos = touch.position;
+            _lastAimScreenPos = screenPos;
+            _hasAimScreenPos = true;
+            return true;
+        }
+
+        if (blockedUiName != null)
+        {
+            LogDumpUtility.RecordShotDiagnostic("UiBlocked", blockedUiName);
+            return false;
+        }
+
+        if (Input.touchCount == 0 && Input.GetMouseButtonDown(0))
+        {
+            if (chatOpen)
+            {
+                LogDumpUtility.RecordShotDiagnostic("ChatOpen");
+                return false;
+            }
+
+            Vector2 mousePos = Input.mousePosition;
+            if (IsScreenPositionOverUi(mousePos, out var mouseUiName))
+            {
+                LogDumpUtility.RecordShotDiagnostic("UiBlocked", mouseUiName);
+                return false;
+            }
+
+            screenPos = mousePos;
+            _lastAimScreenPos = screenPos;
+            _hasAimScreenPos = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    [HideFromIl2Cpp]
+    private bool TryGetAimScreenPosition(out Vector2 screenPos)
+    {
+        if (!CrewmeleonRedrawnPlugin.IsMobile)
+        {
+            screenPos = Input.mousePosition;
+            return true;
+        }
+
+        for (var i = 0; i < Input.touchCount; i++)
+        {
+            var touch = Input.GetTouch(i);
+            if (IsScreenPositionOverUi(touch.position, out _)) continue;
+
+            _lastAimScreenPos = touch.position;
+            _hasAimScreenPos = true;
+            screenPos = _lastAimScreenPos;
+            return true;
+        }
+
+        screenPos = _lastAimScreenPos;
+        return _hasAimScreenPos;
+    }
+
+    [HideFromIl2Cpp]
+    private bool IsScreenPositionOverUi(Vector2 screenPos, out string uiObjectName)
+    {
+        uiObjectName = string.Empty;
+        var uiCam = HudManager.Instance != null ? HudManager.Instance.UICamera : null;
+        if (uiCam == null) return false;
+
+        Vector2 uiWorld = uiCam.ScreenToWorldPoint(screenPos);
+        var hits = Physics2D.OverlapPointAll(uiWorld, 1 << _uiLayer);
+        foreach (var hit in hits)
+        {
+            if (!hit || !hit.gameObject.activeInHierarchy) continue;
+
+            if (hit.GetComponentInParent<PassiveButton>() is { isActiveAndEnabled: true } pb)
+            {
+                uiObjectName = pb.name;
+                return true;
+            }
+            if (hit.GetComponentInParent<UiElement>() is { isActiveAndEnabled: true } ui)
+            {
+                uiObjectName = ui.name;
+                return true;
+            }
+            if (hit.GetComponentInParent<ActionButton>() is { isActiveAndEnabled: true } ab)
+            {
+                uiObjectName = ab.name;
+                return true;
+            }
+            if (hit.GetComponentInParent<VirtualJoystick>() is { isActiveAndEnabled: true } vj)
+            {
+                uiObjectName = vj.name;
+                return true;
+            }
+            if (hit.GetComponentInParent<ToggleButtonBehaviour>() is { isActiveAndEnabled: true } tb)
+            {
+                uiObjectName = tb.name;
+                return true;
+            }
+            if (hit.GetComponentInParent<ChatController>() is { isActiveAndEnabled: true } cc)
+            {
+                uiObjectName = cc.name;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [HideFromIl2Cpp]
     public IEnumerator CoFlashMuzzle()
     {
         _muzzleRend.gameObject.SetActive(true);
@@ -151,8 +424,9 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         }
         
         if (!Owner.AmOwner || !Application.isFocused) return;
+        if (!TryGetAimScreenPosition(out var aimScreenPos)) return;
         
-        var vector = Camera.main!.ScreenToWorldPoint(Input.mousePosition) - Owner.transform.position;
+        var vector = Camera.main!.ScreenToWorldPoint(aimScreenPos) - Owner.transform.position;
         vector.Normalize();
 
         var num = Mathf.Atan2(vector.y, vector.x);
@@ -205,13 +479,20 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
         spriteRend.sprite = CrewmeleonAssets.Shotgun.LoadAsset();
 
         var shotgun = shotgunObj.AddComponent<ShotgunComponent>();
-        shotgun.Owner = player;
+        shotgun.Initialize(player);
+        shotgunObj.SetActive(false);
     }
 
     private static IEnumerator CoUpdateHandColor(PlayerControl player, SpriteRenderer handsRend)
     {
         yield return new WaitForSeconds(0.5f);
-        handsRend.material = player.cosmetics.normalBodySprite.BodySprite.material;
+        if (!player || !handsRend || !player.cosmetics) yield break;
+
+        var material = player.cosmetics.currentBodySprite?.BodySprite?.material
+            ?? player.cosmetics.bodySprites?.ToArray().FirstOrDefault()?.BodySprite?.material;
+        if (material != null)
+            handsRend.material = material;
+
         player.SetPlayerMaterialColors(handsRend);
     }
 }

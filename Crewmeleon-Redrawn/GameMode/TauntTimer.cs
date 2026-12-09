@@ -41,7 +41,7 @@ public class TauntTimer
 
         timeLeft -= Time.deltaTime;
 
-        if (tauntBar is not null && tauntBar)
+        if (tauntBar is not null && tauntBar && !tauntBar.WasCollected)
             tauntBar.UpdateTimer(timeLeft, maxTime);
 
         if (timeLeft > 0) return;
@@ -53,6 +53,11 @@ public class TauntTimer
 
     public void End()
     {
-        tauntBar?.gameObject.Destroy();
+        paused = true;
+
+        if (tauntBar is not null && tauntBar && !tauntBar.WasCollected)
+            tauntBar.gameObject.Destroy();
+
+        tauntBar = null!;
     }
 }

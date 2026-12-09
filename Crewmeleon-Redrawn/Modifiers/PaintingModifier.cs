@@ -1,6 +1,8 @@
+using CrewmeleonRedrawn.Buttons.Hider;
 using CrewmeleonRedrawn.Components;
 using CrewmeleonRedrawn.Networking;
 using CrewmeleonRedrawn.Utilities;
+using MiraAPI.Hud;
 using MiraAPI.Modifiers;
 
 namespace CrewmeleonRedrawn.Modifiers;
@@ -26,7 +28,10 @@ public class PaintingModifier : BaseModifier
     public override void OnDeactivate()
     {
         if (Player.AmOwner)
+        {
             ZoomCameraController.Instance?.ToggleDisplay(false);
+            CustomButtonSingleton<PaintButton>.Instance?.OverrideName("Paint");
+        }
 
         CustomButtonUtilities.RefreshActionButtonsDeferred(Player);
 

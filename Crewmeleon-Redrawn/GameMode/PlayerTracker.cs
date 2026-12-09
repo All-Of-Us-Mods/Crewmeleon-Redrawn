@@ -27,7 +27,7 @@ public class PlayerTracker
     {
         _tracker = hud.CrewmatesKilled;
         _aspectPosition = _tracker.gameObject.GetComponent<AspectPosition>();
-        _gridArrange = _tracker.gameObject.AddComponent<GridArrange>();
+        _gridArrange = _tracker.gameObject.GetComponent<GridArrange>() ?? _tracker.gameObject.AddComponent<GridArrange>();
         _gridArrange!.Alignment = GridArrange.StartAlign.Right;
         _hidersLabel = UnityEngine.Object.Instantiate(hud.KillButton.buttonLabelText, hud.transform);
         _hidersLabel.GetComponent<TextTranslatorTMP>()?.Destroy();
@@ -37,7 +37,7 @@ public class PlayerTracker
         _seekersLabel.GetComponent<TextTranslatorTMP>()?.Destroy();
         _seekersLabel.color = Color.white;
         _seekersLabel.SetOutlineColor(Palette.ImpostorRoleRed);
-        _allTrackedPlayers = PlayerControl.AllPlayerControls.ToArray().Where(x => x.Data && x.Data.Role && !x.Data.Role.IsImpostor).ToList();
+        RefreshTrackedPlayers();
         _tracker.StartCoroutine(Effects.ActionAfterDelay(0.05f, new System.Action(() =>
         {
             float z = 0;
@@ -74,17 +74,26 @@ public class PlayerTracker
         
         //Grid logic
         PruneDestroyedCells();
+        var cellCount = Math.Max(1, _gridArrange.cells.Count);
         _gridArrange.MaxColumns = Math.Clamp(MaxPlayers / 2, 0, 8);
-        _gridArrange.CellSize = new Vector2(Math.Clamp(TrackerLength / _gridArrange.cells.Count, 0.25f, 0.4f), Math.Clamp(TrackerLength / _gridArrange.cells.Count, 0.25f, 0.75f) / -2f);
+        _gridArrange.CellSize = new Vector2(Math.Clamp(TrackerLength / cellCount, 0.25f, 0.4f), Math.Clamp(TrackerLength / cellCount, 0.25f, 0.75f) / -2f);
         _gridArrange.ArrangeChilds();
         
         //Percentage logic
-        var deadTrackedCount = _allTrackedPlayers.Count(x => !x.IsNullOrDestroyed() && x.Data.IsDead);
-        var index = deadTrackedCount - 1;
-        if (index >= 0 && index < _tracker.crewmateSprites.Count && _tracker.crewmateSprites[index] != null && !_tracker.crewmateSprites[index].IsKilled)
+        var deadTrackedCount = _allTrackedPlayers.Count(x => !x.IsNullOrDestroyed() && x.Data != null && x.Data.IsDead);
+        for (var i = 0; i < deadTrackedCount && i < _tracker.crewmateSprites.Count; i++)
         {
-            _tracker.crewmateSprites[index].SetKilled(_tracker.slashAnimations.ToArray().Random());
+            var sprite = _tracker.crewmateSprites[i];
+            if (sprite != null && !sprite.IsKilled)
+                sprite.SetKilled(_tracker.slashAnimations.ToArray().Random());
         }
+    }
+
+    public void RefreshTrackedPlayers()
+    {
+        _allTrackedPlayers = PlayerControl.AllPlayerControls.ToArray()
+            .Where(x => x != null && x.Data != null && x.Data.Role != null && !x.Data.Role.IsImpostor)
+            .ToList();
     }
 
     public void OnInfected()
@@ -110,5 +119,16 @@ public class PlayerTracker
         {
             if (!cell) _gridArrange.cells.Remove(cell);
         }
+    }
+
+    public void End()
+    {
+        if (_hidersLabel && !_hidersLabel.WasCollected)
+            _hidersLabel.gameObject.Destroy();
+        _hidersLabel = null!;
+
+        if (_seekersLabel && !_seekersLabel.WasCollected)
+            _seekersLabel.gameObject.Destroy();
+        _seekersLabel = null!;
     }
 }

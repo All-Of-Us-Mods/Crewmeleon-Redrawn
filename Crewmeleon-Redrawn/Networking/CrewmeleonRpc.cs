@@ -14,4 +14,5 @@ public enum CrewmeleonRpc : uint
     SyncTauntTimer,
     SyncFacing,
     SyncTimer,
+    Unstuck,
 }

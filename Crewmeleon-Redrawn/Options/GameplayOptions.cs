@@ -66,4 +66,7 @@ public class GameplayOptions : AbstractOptionGroup<ChameleonGameMode>
     
     public ModdedToggleOption HideOnObjects { get; } =
         new ModdedToggleOption("Hiders Can Hide On Map Objects", true);
+
+    public ModdedToggleOption AllowAnyPlayerCount { get; } =
+        new ModdedToggleOption("Allow 1-3 Player Start", true);
 }

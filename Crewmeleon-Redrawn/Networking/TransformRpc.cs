@@ -30,6 +30,22 @@ public static class TransformRpc
         player.cosmetics.SetFlipX(flipX);
     }
 
+    [MethodRpc((uint)CrewmeleonRpc.Unstuck)]
+    public static void RpcUnstuck(this PlayerControl player)
+    {
+        if (!player) return;
+
+        var anim = player.MyPhysics?.Animations?.Animator;
+        if (anim != null && anim.Paused)
+            anim.Resume();
+
+        if (player.MyPhysics != null)
+        {
+            player.MyPhysics.ResetAnimState();
+            player.MyPhysics.Animations?.PlayIdleAnimation();
+        }
+    }
+
     private static Vector2 PredictNetworkPosition(Vector2 position) => new(
         PredictNetworkCoordinate(position.x),
         PredictNetworkCoordinate(position.y));

@@ -1,4 +1,7 @@
+using CrewmeleonRedrawn.Components;
+using CrewmeleonRedrawn.Networking;
 using CrewmeleonRedrawn.Roles;
+using CrewmeleonRedrawn.Utilities;
 using MiraAPI.Utilities;
 using Reactor.Utilities.Attributes;
 using Reactor.Utilities.Extensions;
@@ -50,10 +53,20 @@ public class ChameleonGameModeManager(nint cppPtr) : MonoBehaviour(cppPtr)
 
         Timer.CreateTimer(hud);
         PlayerTracker.Begin(hud);
+        ShotgunRpc.ResetShotCooldowns();
+        RoundSummaryTracker.CaptureStartingRoles();
     }
 
     private void OnDestroy()
     {
+        Timer.End();
+        TauntTimer.End();
+        PlayerTracker.End();
+
+        if (HudManager.Instance != null && HudManager.Instance.ShadowQuad != null)
+            HudManager.Instance.ShadowQuad.enabled = true;
+
+        Cursor.SetCursor(null, CursorMode.Auto);
         Instance = null;
     }
 
@@ -62,6 +75,7 @@ public class ChameleonGameModeManager(nint cppPtr) : MonoBehaviour(cppPtr)
         if (GameManager.Instance == null || !GameManager.Instance.GameHasStarted)
             return;
 
+        AirshipSpawnUtility.EnsureValidLocalSpawn();
         HudUpdate(HudManager.Instance);
     }
 
@@ -82,7 +96,11 @@ public class ChameleonGameModeManager(nint cppPtr) : MonoBehaviour(cppPtr)
 
         Timer.Update();
         PlayerTracker.Update();
-        if (CurrentStage == TimerStage.Seeking) TauntTimer.Update();
+        if (CurrentStage == TimerStage.Seeking)
+        {
+            TauntTimer.Update();
+            ShotgunComponent.CheckInactiveShotDiagnostic();
+        }
     }
 
     public void NotifyOfDeath(PlayerControl player, bool infected = false)
@@ -101,6 +119,7 @@ public class ChameleonGameModeManager(nint cppPtr) : MonoBehaviour(cppPtr)
         if (infected) PlayerTracker.OnInfected();
     }
     
-    public float GetPlayerSpeed(PlayerControl pc) => pc.Data.Role is SeekerRole ? ChameleonOptions.Gameplay.SeekerSpeed.Value :
-        CurrentStage == TimerStage.Hiding ? ChameleonOptions.Gameplay.SeekerSpeed.Value : ChameleonOptions.Gameplay.HiderSpeed.Value;
+    public float GetPlayerSpeed(PlayerControl pc) => pc != null && pc.Data?.Role is SeekerRole
+        ? ChameleonOptions.Gameplay.SeekerSpeed.Value
+        : CurrentStage == TimerStage.Hiding ? ChameleonOptions.Gameplay.SeekerSpeed.Value : ChameleonOptions.Gameplay.HiderSpeed.Value;
 }
