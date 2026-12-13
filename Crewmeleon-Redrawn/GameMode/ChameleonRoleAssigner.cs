@@ -31,7 +31,7 @@ public static class ChameleonRoleAssigner
             players[0].RpcSetRole((RoleTypes)RoleId.Get<SeekerRole>(), false);
             return;
         }
-
+        
         var seekers = GetForcedSeekers();
 
         players = players.Randomize();
@@ -76,6 +76,12 @@ public static class ChameleonRoleAssigner
         }.OfType<NetworkedPlayerInfo>();
 
         var seekers = new List<PlayerControl>();
+        
+        if (AmongUsClient.Instance.IsGamePublic) 
+        {
+            Log.LogMessage("Skipping forced seekers because this is a public game.");
+            return seekers;
+        }
 
         foreach (var info in forced)
         {
