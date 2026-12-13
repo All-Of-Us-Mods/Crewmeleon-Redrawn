@@ -77,11 +77,18 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
 
         if (!Input.GetMouseButtonDown(0)) return;
         if ((ChameleonGameModeManager.Instance == null 
-            || ChameleonGameModeManager.Instance.Timer.CurrentStage is TimerStage.Revelation)
+            || ChameleonGameModeManager.Instance.Timer.CurrentStage is not TimerStage.Seeking)
             && !CustomButtonUtilities.IsInPractice()) return;
         
         if (PassiveButtonManager.Instance.currentOver != null && PassiveButtonManager.Instance.currentOver.gameObject.layer == _uiLayer) return;
-        var worldPos = Camera.main!.ScreenToWorldPoint(Input.mousePosition);
+        Vector2 worldPos = Camera.main!.ScreenToWorldPoint(Input.mousePosition);
+        
+        /* todo: raycast incomplete, fix after release
+        var origin = Owner.GetTruePosition();
+        var toTarget = worldPos - origin;
+        var blockedBy = Physics2D.Raycast(origin, toTarget.normalized, toTarget.magnitude, ChameleonLayers.ShotBlockingMask);
+        if (blockedBy.collider) worldPos = blockedBy.point;
+        */
         
         // ReSharper disable once Unity.PreferNonAllocApi
         // pre-sizing array is too much of a headache to get correctly, unity already sizes the array with the specific amount of colliders hit
@@ -95,7 +102,20 @@ public class ShotgunComponent(nint cppPtr) : MonoBehaviour(cppPtr)
             var victim = playerCollider.GetComponent<PlayerControl>();
             if (!victim || !victim.Data) continue;
             if (victim.Data.Role is SeekerRole) continue;
+            if (victimIds.Contains(victim.PlayerId)) continue;
             victimIds.Add(victim.PlayerId);
+        }
+
+        if (ShipStatus.Instance != null && ShipStatus.Instance.Type == ShipStatus.MapType.Fungle)
+        {
+            foreach (var hitCollider in Physics2D.OverlapPointAll(worldPos))
+            {
+                var mushroom = hitCollider.GetComponentInParent<Mushroom>();
+                if (!mushroom) continue;
+
+                Owner.CmdCheckSporeTrigger(mushroom);
+                break;
+            }
         }
 
         Owner.RpcShootShotgun(worldPos, Palette.PlayerColors.Random(), victimIds.Count == 0 ? Random.RandomRange(0.05f, 0.10f) : 0f);

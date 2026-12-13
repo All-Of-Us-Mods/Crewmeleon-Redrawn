@@ -1,5 +1,6 @@
 using CrewmeleonRedrawn.Utilities;
 using CrewmeleonRedrawn.Components;
+using Il2CppInterop.Runtime;
 using MiraAPI.Patches.Stubs;
 using MiraAPI.Roles;
 using UnityEngine;
@@ -23,11 +24,14 @@ public class HiderRole : CrewmateRole, ICustomRole
 
     public Func<bool> VisibleInSettings => () => false;
 
-    private static readonly LayerMask[] DisabledColliders =
-    [
-        LayerMask.NameToLayer("ShortObjects"),
-        LayerMask.NameToLayer("Objects")
-    ];
+    private static readonly Dictionary<Type, string[]> ColliderWhitelist = new()
+    {
+        [typeof(PolusShipStatus)] =
+        [
+            "blockrock",
+            "Outside/RocksNBoxes/rockblock1"
+        ]
+    };
 
     private PlayerCanvasComponent? playerCanvas;
 
@@ -41,16 +45,24 @@ public class HiderRole : CrewmateRole, ICustomRole
             playerCanvas = canvas;
         }
 
-        if (!player.AmOwner || !ChameleonOptions.Gameplay.HideOnObjects.Value)
+        if (!ChameleonOptions.Gameplay.HideOnObjects.Value)
             return;
         
-        var layerMask = 0;
-        foreach (var layer in DisabledColliders) layerMask |= 1 << layer;
-        //Player.Collider.excludeLayers = layerMask;
-        foreach (var playerControl in PlayerControl.AllPlayerControls)
+        var shipLayer = LayerMask.NameToLayer("Ship");
+        foreach (var (mapType, colliderWhitelist) in ColliderWhitelist)
         {
-            playerControl.Collider.excludeLayers = layerMask;
+            if (ShipStatus.Instance.ObjectClass != Il2CppClassPointerStore.GetNativeClassPointer(mapType)) continue;
+
+            foreach (var path in colliderWhitelist)
+            {
+                var whitelistedObject = ShipStatus.Instance.transform.Find(path);
+                if (whitelistedObject) whitelistedObject.gameObject.layer = shipLayer;
+            }
+
+            break;
         }
+        
+        player.Collider.excludeLayers = ChameleonLayers.HideableMask;
     }
 
     public override void Deinitialize(PlayerControl targetPlayer)

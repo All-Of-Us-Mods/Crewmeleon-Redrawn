@@ -17,7 +17,14 @@ public class ChameleonGameMode : AbstractGameMode
     public override bool GameModeBodyTypeOverride => true;
     public override bool ShowNormalGameSettings => false;
     public override bool ShowNormalRoleSettings => false;
-    internal static bool AmImpostor => PlayerControl.LocalPlayer.Data.Role.IsImpostor;
+    internal static bool AmImpostor
+    {
+        get
+        {
+            var local = PlayerControl.LocalPlayer;
+            return local && local.Data && local.Data.Role && local.Data.Role.IsImpostor;
+        }
+    }
 
     public override void AssignRoles(out bool runOriginal, LogicRoleSelectionNormal instance)
     {
@@ -58,7 +65,14 @@ public class ChameleonGameMode : AbstractGameMode
     {
         runOriginal = false;
         if (!PlayerControl.LocalPlayer.IsHost()) return;
-        if (Helpers.GetAlivePlayers().Where(x => x.Data.Role is HiderRole && !x.Data.IsDead).ToArray().Length >
+        var alivePlayers = Helpers.GetAlivePlayers();
+        if (alivePlayers.Where(x => x.Data.Role is SeekerRole).ToArray().Length ==
+            0)
+        {
+            GameManager.Instance.RpcEndGame(GameOverReason.HideAndSeek_CrewmatesByTimer, false);
+            return;
+        }
+        if (alivePlayers.Where(x => x.Data.Role is HiderRole && !x.Data.IsDead).ToArray().Length >
             0) return;
         GameManager.Instance.RpcEndGame(GameOverReason.ImpostorsByKill, false);
     }

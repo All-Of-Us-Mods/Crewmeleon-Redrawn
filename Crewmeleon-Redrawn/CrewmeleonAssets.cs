@@ -1,9 +1,11 @@
+using MiraAPI.Keybinds;
+using MiraAPI.Patches;
 using MiraAPI.Utilities.Assets;
 using UnityEngine;
 
 namespace CrewmeleonRedrawn;
 
-public class CrewmeleonAssets
+public static class CrewmeleonAssets
 {
     private const string SpritesPath = "Crewmeleon-Redrawn.Resources.Sprites";
     private const string SoundsPath = "Crewmeleon-Redrawn.Resources.Sounds";
@@ -14,6 +16,8 @@ public class CrewmeleonAssets
     public static readonly LoadableAsset<Sprite> PaintButton = new LoadableResourceAsset(ButtonSpritesPath + ".Paint.png");
     public static readonly LoadableAsset<Sprite> SpectateButton = new LoadableResourceAsset(ButtonSpritesPath + ".Spectate.png");
     public static readonly LoadableAsset<Sprite> PickColorButton = new LoadableResourceAsset(ButtonSpritesPath + ".PickColor.png");
+    public static readonly LoadableAsset<Sprite> TauntButton = new LoadableResourceAsset(ButtonSpritesPath + ".Taunt.png");
+    public static readonly LoadableAsset<Sprite> ShotgunButton = new LoadableResourceAsset(ButtonSpritesPath + ".Shotgun.png");
 
     private const string PaintingUISpritesPath = SpritesPath + ".UI.Painting";
     public static readonly LoadableAsset<Sprite> PlayerSprite = new LoadableResourceAsset(PaintingUISpritesPath + ".PlayerSprite.png");
@@ -53,5 +57,23 @@ public class CrewmeleonAssets
         new(SoundsPath + ".Taunt7.wav"),
         new(SoundsPath + ".Taunt8.wav"),
         new(SoundsPath + ".Taunt9.wav"),
+    ];
+    
+    public static readonly LoadableAsset<AudioClip> AutomatedTauntSound = new LoadableAudioResourceAsset(SoundsPath + ".whistle.wav");
+    
+    private const string CrewmateRulesPath = SpritesPath + ".Intro.Crewmates";
+    public static readonly List<LoadableResourceAsset> CrewmateRules =
+    [
+        new(CrewmateRulesPath + ".image1.png", 600),
+        new(CrewmateRulesPath + ".image2.png", 400),
+        new(CrewmateRulesPath + ".image3.png", 400)
+    ];
+    
+    private const string ImpostorRulesPath = SpritesPath + ".Intro.Impostors";
+    public static readonly List<LoadableResourceAsset> ImpostorRules =
+    [
+        new(ImpostorRulesPath + ".image1.png", 300),
+        new(ImpostorRulesPath + ".image2.png", 350),
+        new(ImpostorRulesPath + ".image3.png", 400)
     ];
 }

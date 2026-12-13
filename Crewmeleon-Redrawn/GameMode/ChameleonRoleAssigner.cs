@@ -16,19 +16,34 @@ public static class ChameleonRoleAssigner
 
     public static void AssignRoles()
     {
-        var players = PlayerControl.AllPlayerControls.ToArray().ToList();
-        if (players.Count == 1)
+        var players = PlayerControl.AllPlayerControls.ToArray()
+            .Where(p => p != null && p.Data != null)
+            .ToList();
+
+        if (players.Count == 0)
         {
-            players[0].RpcSetRole((RoleTypes) RoleId.Get<SeekerRole>(), false);
+            Log.LogError("AssignRoles called with zero valid players. Aborting.");
             return;
         }
 
+        if (players.Count == 1)
+        {
+            players[0].RpcSetRole((RoleTypes)RoleId.Get<SeekerRole>(), false);
+            return;
+        }
+        
         var seekers = GetForcedSeekers();
 
         players = players.Randomize();
         players.RemoveAll(seekers.Contains);
 
-        var randomSeekerCount = Math.Clamp(ChameleonOptions.Gameplay.SeekersCount - seekers.Count, 0, players.Count - 1);
+        var maxRandom = players.Count;
+        var randomSeekerCount = Math.Clamp(
+            ChameleonOptions.Gameplay.SeekersCount - seekers.Count,
+            0,
+            maxRandom
+        );
+
         for (var i = 0; i < randomSeekerCount; i++)
         {
             seekers.Add(players[i]);
@@ -36,8 +51,19 @@ public static class ChameleonRoleAssigner
         }
 
         var hiders = players.Where(x => !seekers.Contains(x)).ToList();
-        AssignTeamRoles(hiders, (RoleTypes) RoleId.Get<HiderRole>());
-        AssignTeamRoles(seekers, (RoleTypes) RoleId.Get<SeekerRole>());
+
+        if (hiders.Count == 0)
+        {
+            Log.LogWarning("Every player ended up as a seeker (0 hiders). Check SeekersCount vs lobby size.");
+        }
+
+        AssignTeamRoles(hiders, (RoleTypes)RoleId.Get<HiderRole>());
+        AssignTeamRoles(seekers, (RoleTypes)RoleId.Get<SeekerRole>());
+
+        Log.LogMessage($"Crewmeleon RoleGen: Target seekers: {ChameleonOptions.Gameplay.SeekersCount}, " +
+                       $"Forced: {seekers.Count - randomSeekerCount}, Random: {randomSeekerCount}, " +
+                       $"Total seekers: {seekers.Count}, Total hiders: {hiders.Count}, " +
+                       $"Total players: {players.Count + seekers.Count}");
     }
 
     private static List<PlayerControl> GetForcedSeekers()
@@ -50,12 +76,28 @@ public static class ChameleonRoleAssigner
         }.OfType<NetworkedPlayerInfo>();
 
         var seekers = new List<PlayerControl>();
+        
+        if (AmongUsClient.Instance.IsGamePublic) 
+        {
+            Log.LogMessage("Skipping forced seekers because this is a public game.");
+            return seekers;
+        }
+
         foreach (var info in forced)
         {
-            if (info == null)  continue;
-            if (seekers.Contains(info.Object))
+            if (info.Object == null || info.Object.Data == null)
             {
-                Log.LogError($"Failed to assign seeker to {info.PlayerName}, they are already assigned as a seeker.");
+                Log.LogWarning(
+                    $"Forced seeker '{info.PlayerName}' has no live PlayerControl (likely disconnected). Skipping."
+                );
+                continue;
+            }
+
+            if (seekers.Any(x => x.PlayerId == info.Object.PlayerId))
+            {
+                Log.LogError(
+                    $"Failed to assign seeker to {info.PlayerName}, they are already assigned as a seeker."
+                );
                 continue;
             }
 
@@ -70,6 +112,12 @@ public static class ChameleonRoleAssigner
     {
         foreach (var player in players)
         {
+            if (player == null || player.Data == null)
+            {
+                Log.LogWarning("Skipped assigning role to a null or stale PlayerControl.");
+                continue;
+            }
+
             player.RpcSetRole(role, false);
             Log.LogMessage($"Assigned {role.ToDisplayString()} role to {player.Data.PlayerName}.");
         }

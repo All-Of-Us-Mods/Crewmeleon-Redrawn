@@ -1,5 +1,6 @@
 using CrewmeleonRedrawn.GameMode;
 using CrewmeleonRedrawn.Modifiers;
+using CrewmeleonRedrawn.Networking;
 using CrewmeleonRedrawn.Roles;
 using CrewmeleonRedrawn.Utilities;
 using MiraAPI.Hud;
@@ -16,7 +17,7 @@ public class LockMovementButton : CustomActionButton
     private const string UnlockText = "Unlock";
     
     public override string Name => LockText;
-    public override float Cooldown => 0;
+    public override float Cooldown => 3;
     
     public override ButtonLocation Location =>
         CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
@@ -49,6 +50,9 @@ public class LockMovementButton : CustomActionButton
     protected override void OnClick()
     {
         IsLocked = !IsLocked;
+
+        if (IsLocked)
+            PlayerControl.LocalPlayer.RpcResyncTransform(PlayerControl.LocalPlayer.cosmetics.FlipX);
         
         OverrideName(IsLocked ? UnlockText : LockText);
         OverrideSprite(IsLocked ? CrewmeleonAssets.UnlockButton.LoadAsset() : CrewmeleonAssets.LockButton.LoadAsset());

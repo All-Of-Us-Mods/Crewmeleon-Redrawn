@@ -321,22 +321,24 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
 
     // max points per stroke packet chunk.
     private const int PointsPerChunk = 120;
+    private uint _nextLocalSequenceId;
 
-    private static void SendStroke(BrushStamp brush, Vector2Int[] points)
+    private static void SendStroke(uint strokeId, BrushStamp brush, Vector2Int[] points)
     {
+        if (points.Length == 0) return;
+
         var local = PlayerControl.LocalPlayer;
+        var chunkCount = (points.Length + PointsPerChunk - 1) / PointsPerChunk;
 
-        Rpc<RpcSendStroke>.Instance.Send(local,
-            new StrokeChunk(true, points.Length == 0, brush, []), true);
-
-        for (var offset = 0; offset < points.Length; offset += PointsPerChunk)
+        for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++)
         {
+            var offset = chunkIndex * PointsPerChunk;
             var take = Mathf.Min(PointsPerChunk, points.Length - offset);
             var chunk = new Vector2Int[take];
             Array.Copy(points, offset, chunk, 0, take);
 
             Rpc<RpcSendStroke>.Instance.Send(local,
-                new StrokeChunk(false, offset + take >= points.Length, brush, chunk), true);
+                new StrokeChunk(strokeId, (uint)chunkIndex, (uint)chunkCount, brush, chunk), true);
         }
     }
 
@@ -359,30 +361,98 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
 
         TrimHistory();
 
-        _strokes.Add(new PaintStroke(_pendingBrush, points));
+        var strokeId = _nextLocalSequenceId++;
+        _strokes.Add(new PaintStroke(strokeId, _pendingBrush, points));
         _undoCache.Add(undo);
-        SendStroke(_pendingBrush, points);
+        SendStroke(strokeId, _pendingBrush, points);
     }
 
-    private BrushStamp _remoteBrush;
-    private readonly List<Vector2Int> _remotePoints = [];
+    private sealed class RemoteStrokeAssembly(uint chunkCount)
+    {
+        public readonly Vector2Int[][] Chunks = new Vector2Int[chunkCount][];
+        public BrushStamp Brush;
+        public bool HasBrush;
+        public int ReceivedChunks;
 
-    public void BeginRemoteStroke(BrushStamp brush)
+        public bool IsComplete => HasBrush && ReceivedChunks == Chunks.Length;
+    }
+
+    private readonly Dictionary<uint, RemoteStrokeAssembly> _remoteStrokes = [];
+    private readonly Dictionary<uint, uint> _remoteUndos = [];
+    private uint _nextRemoteSequenceId;
+
+    public void ReceiveRemoteStrokeChunk(StrokeChunk chunk)
     {
         EnsureInitialized();
 
-        _remoteBrush = brush;
-        _remotePoints.Clear();
+        if (chunk.ChunkCount == 0 || chunk.ChunkIndex >= chunk.ChunkCount
+                                  || chunk.StrokeId < _nextRemoteSequenceId)
+            return;
+
+        if (!_remoteStrokes.TryGetValue(chunk.StrokeId, out var stroke))
+        {
+            stroke = new RemoteStrokeAssembly(chunk.ChunkCount);
+            _remoteStrokes.Add(chunk.StrokeId, stroke);
+        }
+        else if (stroke.Chunks.Length != chunk.ChunkCount)
+        {
+            return;
+        }
+
+        var chunkIndex = (int)chunk.ChunkIndex;
+        if (stroke.Chunks[chunkIndex] != null) return;
+
+        stroke.Chunks[chunkIndex] = chunk.Points;
+        stroke.ReceivedChunks++;
+
+        if (chunk.IsFirst)
+        {
+            stroke.Brush = chunk.Brush;
+            stroke.HasBrush = true;
+        }
+
+        ApplyCompletedRemoteActions();
     }
 
-    public void AppendRemoteStroke(Vector2Int[] points) => _remotePoints.AddRange(points);
-
-    public void FinishRemoteStroke()
+    public void ReceiveRemoteUndo(StrokeUndoRequest request)
     {
-        if (_remotePoints.Count == 0) return;
+        EnsureInitialized();
 
-        ApplyStroke(new PaintStroke(_remoteBrush, _remotePoints.ToArray()));
-        _remotePoints.Clear();
+        if (request.SequenceId < _nextRemoteSequenceId || _remoteUndos.ContainsKey(request.SequenceId)) return;
+
+        _remoteUndos.Add(request.SequenceId, request.StrokeId);
+        ApplyCompletedRemoteActions();
+    }
+
+    private void ApplyCompletedRemoteActions()
+    {
+        while (true)
+        {
+            if (_remoteUndos.Remove(_nextRemoteSequenceId, out var undoneStrokeId))
+            {
+                _nextRemoteSequenceId++;
+                UndoStroke(undoneStrokeId);
+                continue;
+            }
+
+            if (!_remoteStrokes.TryGetValue(_nextRemoteSequenceId, out var stroke) || !stroke.IsComplete) return;
+
+            var pointCount = 0;
+            foreach (var chunk in stroke.Chunks) pointCount += chunk.Length;
+
+            var points = new Vector2Int[pointCount];
+            var offset = 0;
+            foreach (var chunk in stroke.Chunks)
+            {
+                Array.Copy(chunk, 0, points, offset, chunk.Length);
+                offset += chunk.Length;
+            }
+
+            var strokeId = _nextRemoteSequenceId;
+            _remoteStrokes.Remove(strokeId);
+            _nextRemoteSequenceId++;
+            ApplyStroke(new PaintStroke(strokeId, stroke.Brush, points));
+        }
     }
 
     public void ApplyStroke(PaintStroke stroke)
@@ -411,16 +481,22 @@ public class PlayerCanvasComponent(nint cppPtr) : MonoBehaviour(cppPtr)
     {
         if (_strokes.Count == 0) return;
 
-        UndoStroke();
-        Rpc<RpcUndoStroke>.Instance.Send(PlayerControl.LocalPlayer, true);
+        var strokeId = _strokes[^1].Id;
+        UndoStroke(strokeId);
+
+        var request = new StrokeUndoRequest(_nextLocalSequenceId++, strokeId);
+        Rpc<RpcUndoStroke>.Instance.Send(PlayerControl.LocalPlayer, request, true);
     }
 
     /// <summary>drops the last stroke by putting back the pixels it covered</summary>
-    public void UndoStroke()
+    private void UndoStroke(uint strokeId)
     {
         EnsureInitialized();
 
-        if (!OptionGroupSingleton<GameplayOptions>.Instance.AllowUndo.Value || _strokes.Count == 0) return;
+        if (!OptionGroupSingleton<GameplayOptions>.Instance.AllowUndo.Value
+            || _strokes.Count == 0
+            || _strokes[^1].Id != strokeId)
+            return;
 
         _strokes.RemoveAt(_strokes.Count - 1);
 
