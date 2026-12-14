@@ -80,10 +80,10 @@ public static class CrewmeleonAssets
     /// <summary>
     /// Shorthand method for creating a <see cref="LoadableResourceAsset"/> with the mod assembly provided.
     /// </summary>
-    private static LoadableResourceAsset GetAsset(string assetPath, float pixelsPerUnit = 100f) => new(assetPath, typeof(CrewmeleonRedrawnPlugin).Assembly, pixelsPerUnit);
+    private static LoadableResourceAsset GetAsset(string assetPath, float pixelsPerUnit = 100f) => new(assetPath, typeof(CrewmeleonPlugin).Assembly, pixelsPerUnit);
     
     /// <summary>
     /// Shorthand method for creating a <see cref="LoadableAudioResourceAsset"/> with the mod assembly provided.
     /// </summary>
-    private static LoadableAudioResourceAsset GetAudio(string audioPath) => new(audioPath, typeof(CrewmeleonRedrawnPlugin).Assembly);
+    private static LoadableAudioResourceAsset GetAudio(string audioPath) => new(audioPath, typeof(CrewmeleonPlugin).Assembly);
 }

@@ -28,7 +28,7 @@ public class PickColorButton : CustomActionButton
     public override LoadableAsset<Sprite> Sprite => CrewmeleonAssets.PickColorButton;
 
     public override ButtonLocation Location =>
-        CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
+        CrewmeleonPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
 
     public bool IsPicking { get; private set; }
 

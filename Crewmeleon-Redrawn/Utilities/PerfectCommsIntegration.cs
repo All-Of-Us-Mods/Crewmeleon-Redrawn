@@ -11,10 +11,10 @@ internal static class PerfectCommsIntegration
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Register()
     {
-        PerfectCommsApi.RegisterVoiceChannel(CrewmeleonRedrawnPlugin.Id, ctx =>
+        PerfectCommsApi.RegisterVoiceChannel(CrewmeleonPlugin.Id, ctx =>
             new VoiceChannelResult("everyone", Shape: VoiceAudioShape.Radio));
 
-        PerfectCommsApi.RegisterVoiceChannel(CrewmeleonRedrawnPlugin.Id, ctx => ctx.Player.Data.Role switch
+        PerfectCommsApi.RegisterVoiceChannel(CrewmeleonPlugin.Id, ctx => ctx.Player.Data.Role switch
         {
             HiderRole => new VoiceChannelResult("hiders", Shape: VoiceAudioShape.Radio),
             SeekerRole => new VoiceChannelResult("seekers", Shape: VoiceAudioShape.Radio),
@@ -28,5 +28,5 @@ internal static class PerfectCommsIntegration
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Unregister()
-        => PerfectCommsApi.Unregister(CrewmeleonRedrawnPlugin.Id);
+        => PerfectCommsApi.Unregister(CrewmeleonPlugin.Id);
 }

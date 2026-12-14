@@ -17,7 +17,7 @@ public class PaintButton : CustomActionButton
     private const string StopPaintingText = "Close";
 
     public override ButtonLocation Location =>
-        CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
+        CrewmeleonPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
 
     public override string Name => PaintText;
     public override float Cooldown => 1;

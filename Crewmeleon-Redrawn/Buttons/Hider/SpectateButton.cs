@@ -23,7 +23,7 @@ public class SpectateButton : CustomActionButton
     public override MiraKeybind? Keybind => MiraGlobalKeybinds.ModifierPrimaryAbility;
 
     public override ButtonLocation Location =>
-        CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
+        CrewmeleonPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
 
     public override bool CanUse() => true;
 

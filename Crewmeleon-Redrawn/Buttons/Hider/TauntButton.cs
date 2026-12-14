@@ -18,7 +18,7 @@ public class TauntButton : CustomActionButton
     public override LoadableAsset<Sprite> Sprite => CrewmeleonAssets.TauntButton;
 
     public override ButtonLocation Location =>
-        CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
+        CrewmeleonPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
     public override MiraKeybind? Keybind => MiraGlobalKeybinds.SecondaryAbility;
 
     public override bool CanUse()
