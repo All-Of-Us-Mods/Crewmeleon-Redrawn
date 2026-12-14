@@ -24,7 +24,7 @@ namespace CrewmeleonRedrawn;
 [BepInProcess("Among Us.exe")]
 [BepInDependency(ReactorPlugin.Id)]
 [BepInDependency(MiraApiPlugin.Id)]
-[BepInDependency("com.edgetel.perfectcomms", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency(PerfectCommsIntegration.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
 [ReactorModFlags(ModFlags.RequireOnAllClients)]
 public partial class CrewmeleonRedrawnPlugin : BasePlugin, IMiraPlugin
 {

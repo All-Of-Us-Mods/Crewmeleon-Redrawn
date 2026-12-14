@@ -6,7 +6,7 @@ namespace CrewmeleonRedrawn.Integrations;
 
 internal static class PerfectCommsIntegration
 {
-    private const string PluginId = "com.edgetel.perfectcomms";
+    public const string PluginId = "com.edgetel.perfectcomms";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void Register()
