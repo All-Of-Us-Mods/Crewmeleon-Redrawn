@@ -1,7 +1,9 @@
-﻿using CrewmeleonRedrawn.GameMode;
+﻿using CrewmeleonRedrawn.Buttons.Seeker;
+using CrewmeleonRedrawn.GameMode;
 using CrewmeleonRedrawn.Roles;
 using CrewmeleonRedrawn.Utilities;
 using MiraAPI.GameOptions;
+using MiraAPI.Hud;
 using MiraAPI.Utilities;
 using Reactor.Networking.Attributes;
 using UnityEngine;
@@ -25,6 +27,7 @@ public static class TimerRpc
         {
             Info($"Host updated timer stage to {stage.ToString()}");
             ChameleonGameModeManager.Instance!.Timer.SetStage(stage);
+            FixSeekerButtons(stage);
         }
         else
         {
@@ -42,7 +45,10 @@ public static class TimerRpc
         }
 
         if (ChameleonGameModeManager.Instance)
+        {
             ChameleonGameModeManager.Instance!.Timer.SyncRemaining(stage, timeLeft);
+            FixSeekerButtons(stage);
+        }
     }
 
     [MethodRpc((uint)CrewmeleonRpc.SyncTauntTimer)]
@@ -73,6 +79,17 @@ public static class TimerRpc
         {
             Error("Cannot update taunt timer state because Crewmeleon gamemode is not initialized.");
         }
+    }
+
+    private static void FixSeekerButtons(TimerStage stage)
+    {
+        var pc = PlayerControl.LocalPlayer;
+        if (pc.Data.Role is not SeekerRole) return;
+        
+        if (stage == TimerStage.Seeking)
+            CustomButtonSingleton<ShotgunButton>.Instance.Button?.ToggleVisible(!pc.Data.IsDead);
+        else 
+            CustomButtonSingleton<ShotgunButton>.Instance.Button?.ToggleVisible(false);
     }
 
     private static bool TryGetHiderMajority(out Vector2 position)

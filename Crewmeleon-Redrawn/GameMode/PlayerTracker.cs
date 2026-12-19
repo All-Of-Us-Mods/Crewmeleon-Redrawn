@@ -12,7 +12,7 @@ namespace CrewmeleonRedrawn.GameMode;
 /// <summary>
 /// Controls the player tracker as seen on the HUD
 /// </summary>
-public class PlayerTracker
+public class PlayerTracker // todo fix: the text positioning breaks when there is only one player in the lobby
 {
     private const int MaxPlayers = 25;
     private const float TrackerLength = 1.5f;
