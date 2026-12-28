@@ -31,12 +31,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Crewmeleon-Redrawn.dll
-          path: Crewmeleon-Redrawn/bin/Release/Crewmeleon-Redrawn.dll
+          name: CrewmeleonRedrawn.dll
+          path: CrewmeleonRedrawn/bin/Release/CrewmeleonRedrawn.dll
           retention-days: 7
 
       - uses: softprops/action-gh-release@v2
         if: github.ref_type == 'tag'
         with:
           draft: true
-          files: Crewmeleon-Redrawn/bin/Release/Crewmeleon-Redrawn.dll
+          files: CrewmeleonRedrawn/bin/Release/CrewmeleonRedrawn.dll
