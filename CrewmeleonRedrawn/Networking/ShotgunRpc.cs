@@ -76,6 +76,8 @@ public static class ShotgunRpc
     
     private static IEnumerator CoShoot(PlayerControl shooter, Vector2 targetPosition)
     {
+        Debug($"{shooter.Data.PlayerName} is shooting their shotgun at {targetPosition}.");
+        
         if (!shooter.GetPlayerShotgun(out var shotgun))
         {
             Error($"{shooter.Data.PlayerName} attempted to shoot but shotgun is null.");
