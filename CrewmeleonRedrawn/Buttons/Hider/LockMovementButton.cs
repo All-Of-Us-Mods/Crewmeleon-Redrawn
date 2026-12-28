@@ -20,7 +20,7 @@ public class LockMovementButton : CustomActionButton
     public override float Cooldown => 3;
     
     public override ButtonLocation Location =>
-        CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
+        CrewmeleonPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
     
     public override LoadableAsset<Sprite> Sprite => CrewmeleonAssets.LockButton;
     public override MiraKeybind? Keybind => MiraGlobalKeybinds.TertiaryAbility;

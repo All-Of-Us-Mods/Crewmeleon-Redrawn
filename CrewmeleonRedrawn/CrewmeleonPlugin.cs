@@ -1,22 +1,21 @@
-global using static Reactor.Utilities.Logger<CrewmeleonRedrawn.CrewmeleonRedrawnPlugin>;
+global using static Reactor.Utilities.Logger<CrewmeleonRedrawn.CrewmeleonPlugin>;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP;
+using CrewmeleonRedrawn.Integrations;
 using CrewmeleonRedrawn.States;
 using CrewmeleonRedrawn.UI;
 using HarmonyLib;
+using MiraAPI;
+using MiraAPI.PluginLoading;
 using Reactor;
 using Reactor.Networking;
 using Reactor.Networking.Attributes;
 using Reactor.Utilities;
 using ReactUI.Plugin;
-using MiraAPI;
-using MiraAPI.PluginLoading;
-using MiraAPI.Utilities.Assets;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
-using CrewmeleonRedrawn.Integrations;
 
 namespace CrewmeleonRedrawn;
 
@@ -26,20 +25,22 @@ namespace CrewmeleonRedrawn;
 [BepInDependency(MiraApiPlugin.Id)]
 [BepInDependency(PerfectCommsIntegration.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
 [ReactorModFlags(ModFlags.RequireOnAllClients)]
-public partial class CrewmeleonRedrawnPlugin : BasePlugin, IMiraPlugin
+public partial class CrewmeleonPlugin : BasePlugin, IMiraPlugin
 {
     public Harmony Harmony { get; } = new(Id);
 
     public bool DisplayOnOptionsMenu => false;
     public string OptionsTitleText => Name;
 
-    public static bool IsMobile;
+    public static bool IsMobile { get; private set; }
 
     public override void Load()
     {
         Harmony.PatchAll();
+        
         IsMobile = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS(); //iOS :heh:
-        ReactorCredits.Register<CrewmeleonRedrawnPlugin>(ReactorCredits.AlwaysShow);
+        
+        ReactorCredits.Register<CrewmeleonPlugin>(ReactorCredits.AlwaysShow);
 
         ReactUIBootstrap.Initialize();
         CrewmeleonStyles.Register();
@@ -52,6 +53,7 @@ public partial class CrewmeleonRedrawnPlugin : BasePlugin, IMiraPlugin
             Cursor.SetCursor(null, CursorMode.Auto);
             StateManager.ClearAll();
         });
+        
         if (PerfectCommsIntegration.IsLoaded())
             PerfectCommsIntegration.Register();
     }
@@ -62,13 +64,9 @@ public partial class CrewmeleonRedrawnPlugin : BasePlugin, IMiraPlugin
 
         if (PerfectCommsIntegration.IsLoaded())
             PerfectCommsIntegration.Unregister();
- 
-
+        
         return base.Unload();
     }
 
-    public ConfigFile GetConfigFile()
-    {
-        return Config;
-    }
+    public ConfigFile GetConfigFile() => Config;
 }

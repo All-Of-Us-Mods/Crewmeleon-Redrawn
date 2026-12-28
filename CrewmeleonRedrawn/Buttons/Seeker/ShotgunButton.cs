@@ -17,7 +17,7 @@ public class ShotgunButton : CustomActionButton
     public override MiraKeybind? Keybind => MiraGlobalKeybinds.PrimaryAbility;
     public override LoadableAsset<Sprite> Sprite => CrewmeleonAssets.ShotgunButton;
     public override ButtonLocation Location =>
-        CrewmeleonRedrawnPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
+        CrewmeleonPlugin.IsMobile ? ButtonLocation.BottomRight : ButtonLocation.BottomLeft;
 
     public override bool CanUse()
     {

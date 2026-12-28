@@ -12,7 +12,7 @@ namespace CrewmeleonRedrawn.GameMode;
 /// </summary>
 public static class ChameleonRoleAssigner
 {
-    private static ManualLogSource Log => Logger<CrewmeleonRedrawnPlugin>.Instance;
+    private static ManualLogSource Log => Logger<CrewmeleonPlugin>.Instance;
 
     public static void AssignRoles()
     {

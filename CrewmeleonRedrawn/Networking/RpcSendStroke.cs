@@ -9,8 +9,8 @@ using Reactor.Utilities;
 using UnityEngine;
 
 [RegisterCustomRpc((uint)CrewmeleonRpc.SendStroke)]
-public class RpcSendStroke(CrewmeleonRedrawnPlugin plugin, uint id)
-    : PlayerCustomRpc<CrewmeleonRedrawnPlugin, StrokeChunk>(plugin, id)
+public class RpcSendStroke(CrewmeleonPlugin plugin, uint id)
+    : PlayerCustomRpc<CrewmeleonPlugin, StrokeChunk>(plugin, id)
 {
     public override RpcLocalHandling LocalHandling => RpcLocalHandling.None;
 
@@ -84,7 +84,7 @@ public class RpcSendStroke(CrewmeleonRedrawnPlugin plugin, uint id)
         var canvas = innerNetObject.gameObject.GetComponentInChildren<PlayerCanvasComponent>(true);
         if (canvas == null)
         {
-            Logger<CrewmeleonRedrawnPlugin>.Error("Could not handle stroke RPC. Canvas component is null.");
+            Logger<CrewmeleonPlugin>.Error("Could not handle stroke RPC. Canvas component is null.");
             return;
         }
 
