@@ -5,8 +5,8 @@ namespace CrewmeleonRedrawn;
 
 public static class CrewmeleonAssets
 {
-    private const string SpritesPath = "Crewmeleon-Redrawn.Resources.Sprites";
-    private const string SoundsPath = "Crewmeleon-Redrawn.Resources.Sounds";
+    private const string SpritesPath = "CrewmeleonRedrawn.Resources.Sprites";
+    private const string SoundsPath = "CrewmeleonRedrawn.Resources.Sounds";
 
     public static readonly LoadableAsset<Sprite> GamemodeIcon = GetAsset(SpritesPath + ".UI.CrewmeleonGamemodeIcon.png");
     
